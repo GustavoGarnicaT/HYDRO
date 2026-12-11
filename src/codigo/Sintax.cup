@@ -1,0 +1,226 @@
+/*
+ * Especificación sintáctica CUP para el lenguaje HYDRO.
+ * Define la gram?tica, la construcción del AST y el manejo de errores sintácticos.
+ * Este archivo es la fuente para generar Sintax.java y sym.java.
+ */
+package codigo;
+
+import java_cup.runtime.Symbol;
+import codigo.ast.*;
+import java.util.ArrayList;
+import java.util.List;
+
+parser code {:
+    /** Último error sintáctico detectado por el parser. */
+    public ErrorHYDRO errorSintactico = null;
+    /** AST raíz generado cuando el análisis sintáctico es exitoso. */
+    public Programa programaAST = null;
+
+    /** Registra el primer error sintáctico encontrado (se conserva el primero). */
+    private void registrarErrorSintactico(Symbol s) {
+        if (errorSintactico != null) {
+            return;
+        }
+        String lexema = "";
+        int linea = -1;
+        int columna = -1;
+        if (s != null) {
+            if (s.value != null) {
+                lexema = s.value.toString();
+            }
+            linea = s.left;
+            columna = s.right;
+        }
+        if (lexema == null || lexema.isEmpty()) {
+            lexema = "#";
+        }
+        errorSintactico = new ErrorHYDRO("SIN_01", "Error sintáctico: token inesperado \"" + lexema + "\"", linea, columna, lexema);
+    }
+
+    @Override
+    public void syntax_error(Symbol s) {
+        registrarErrorSintactico(s);
+    }
+
+    @Override
+    public void unrecovered_syntax_error(Symbol s) throws java.lang.Exception {
+        registrarErrorSintactico(s);
+        throw new Exception("SIN_01");
+    }
+
+    @Override
+    public void report_error(String message, Object info) {
+        if (info instanceof Symbol) {
+            registrarErrorSintactico((Symbol) info);
+        } else if (errorSintactico == null) {
+            errorSintactico = new ErrorHYDRO("SIN_01", "Error sintactico", -1, -1, "#");
+        }
+    }
+
+    @Override
+    public void report_fatal_error(String message, Object info) throws java.lang.Exception {
+        report_error(message, info);
+        throw new Exception("SIN_01");
+    }
+:};
+
+terminal KW_HYDRO, KW_ZONA, KW_TUBERIA, KW_NODO, KW_SENSOR, KW_VALVULA, KW_COMPUERTA;
+terminal KW_REGLA, KW_CUANDO, KW_ENTONCES, KW_ALERTA, KW_INCIDENTE, KW_ACTIVAR, KW_DESACTIVAR, KW_REPORTE, KW_FIN;
+terminal TIPO_PRESION, TIPO_CAUDAL, TIPO_TURBIDEZ, TIPO_GAS, TIPO_ACUSTICO, TIPO_PIEZOELECTRICO;
+terminal String ID, NUM_ENTERO, NUM_REAL, CADENA;
+terminal OP_SUMA, OP_RESTA, OP_MULTIPLICACION, OP_DIVISION, OP_ASIGNACION;
+terminal OP_MAYOR, OP_MENOR, OP_MAYOR_IGUAL, OP_MENOR_IGUAL, OP_IGUAL, OP_DIFERENTE;
+terminal OP_LOGICO_Y, OP_LOGICO_O, OP_LOGICO_NO;
+terminal DEL_LLAVE_ABRE, DEL_LLAVE_CIERRA, DEL_PARENTESIS_ABRE, DEL_PARENTESIS_CIERRA, DEL_PUNTO_COMA, DEL_DOS_PUNTOS, DEL_COMA;
+
+non terminal Programa PROGRAMA;
+non terminal List ELEMENTOS;
+non terminal Elemento ELEMENTO, DECLARACION, REGLA_DECL;
+non terminal TipoSensor TIPO_SENSOR;
+non terminal List ACCIONES;
+non terminal Accion ACCION;
+non terminal Condicion CONDICION, CONDICION_O, CONDICION_Y, CONDICION_NO, CONDICION_REL;
+non terminal OpRel OPERADOR_RELACIONAL;
+non terminal Expresion EXPRESION, TERMINO, FACTOR;
+
+start with PROGRAMA;
+
+PROGRAMA ::= KW_HYDRO:h DEL_LLAVE_ABRE ELEMENTOS:elems KW_FIN DEL_PUNTO_COMA DEL_LLAVE_CIERRA
+    {:
+        Programa p = new Programa((List<Elemento>) elems, hleft, hright);
+        parser.programaAST = p;
+        RESULT = p;
+    :} ;
+
+ELEMENTOS ::= ELEMENTO:e ELEMENTOS:resto
+    {:
+        List<Elemento> lista = new ArrayList<Elemento>();
+        lista.add(e);
+        lista.addAll((List<Elemento>) resto);
+        RESULT = lista;
+    :}
+    |
+    {:
+        RESULT = new ArrayList<Elemento>();
+    :} ;
+
+ELEMENTO ::= DECLARACION:d
+    {: RESULT = d; :}
+    | REGLA_DECL:r
+    {: RESULT = r; :} ;
+
+DECLARACION ::= KW_ZONA:k ID:id DEL_PUNTO_COMA
+    {: RESULT = new DeclZona(id, kleft, kright); :}
+    | KW_TUBERIA:k ID:id DEL_PUNTO_COMA
+    {: RESULT = new DeclTuberia(id, kleft, kright); :}
+    | KW_NODO:k ID:id DEL_PUNTO_COMA
+    {: RESULT = new DeclNodo(id, kleft, kright); :}
+    | KW_SENSOR:k ID:id DEL_DOS_PUNTOS TIPO_SENSOR:t DEL_PUNTO_COMA
+    {: RESULT = new DeclSensor(id, t, kleft, kright); :}
+    | KW_VALVULA:k ID:id DEL_PUNTO_COMA
+    {: RESULT = new DeclValvula(id, kleft, kright); :}
+    | KW_COMPUERTA:k ID:id DEL_PUNTO_COMA
+    {: RESULT = new DeclCompuerta(id, kleft, kright); :} ;
+
+TIPO_SENSOR ::= TIPO_PRESION
+    {: RESULT = TipoSensor.PRESION; :}
+    | TIPO_CAUDAL
+    {: RESULT = TipoSensor.CAUDAL; :}
+    | TIPO_TURBIDEZ
+    {: RESULT = TipoSensor.TURBIDEZ; :}
+    | TIPO_GAS
+    {: RESULT = TipoSensor.GAS; :}
+    | TIPO_ACUSTICO
+    {: RESULT = TipoSensor.ACUSTICO; :}
+    | TIPO_PIEZOELECTRICO
+    {: RESULT = TipoSensor.PIEZOELECTRICO; :} ;
+
+REGLA_DECL ::= KW_REGLA:k ID:id DEL_LLAVE_ABRE
+               KW_CUANDO CONDICION:c
+               KW_ENTONCES DEL_LLAVE_ABRE ACCIONES:acc DEL_LLAVE_CIERRA
+               DEL_LLAVE_CIERRA
+    {: RESULT = new Regla(id, c, (List<Accion>) acc, kleft, kright); :} ;
+
+ACCIONES ::= ACCION:a ACCIONES:resto
+    {:
+        List<Accion> lista = new ArrayList<Accion>();
+        lista.add(a);
+        lista.addAll((List<Accion>) resto);
+        RESULT = lista;
+    :}
+    |
+    {:
+        RESULT = new ArrayList<Accion>();
+    :} ;
+
+ACCION ::= KW_ALERTA:k CADENA:msg DEL_PUNTO_COMA
+    {: RESULT = new AccionAlerta(msg, kleft, kright); :}
+    | KW_INCIDENTE:k ID:id DEL_PUNTO_COMA
+    {: RESULT = new AccionIncidente(id, kleft, kright); :}
+    | KW_ACTIVAR:k ID:id DEL_PUNTO_COMA
+    {: RESULT = new AccionActivar(id, kleft, kright); :}
+    | KW_DESACTIVAR:k ID:id DEL_PUNTO_COMA
+    {: RESULT = new AccionDesactivar(id, kleft, kright); :}
+    | KW_REPORTE:k CADENA:msg DEL_PUNTO_COMA
+    {: RESULT = new AccionReporte(msg, kleft, kright); :}
+    | ID:id OP_ASIGNACION EXPRESION:e DEL_PUNTO_COMA
+    {: RESULT = new AccionAsignacion(id, e, idleft, idright); :} ;
+
+CONDICION ::= CONDICION_O:c
+    {: RESULT = c; :} ;
+
+CONDICION_O ::= CONDICION_O:izq OP_LOGICO_O:op CONDICION_Y:der
+    {: RESULT = new CondBinaria(OpLogico.O, izq, der, opleft, opright); :}
+    | CONDICION_Y:c
+    {: RESULT = c; :} ;
+
+CONDICION_Y ::= CONDICION_Y:izq OP_LOGICO_Y:op CONDICION_NO:der
+    {: RESULT = new CondBinaria(OpLogico.Y, izq, der, opleft, opright); :}
+    | CONDICION_NO:c
+    {: RESULT = c; :} ;
+
+CONDICION_NO ::= OP_LOGICO_NO:op CONDICION_NO:c
+    {: RESULT = new CondNo(c, opleft, opright); :}
+    | CONDICION_REL:c
+    {: RESULT = c; :} ;
+
+CONDICION_REL ::= EXPRESION:izq OPERADOR_RELACIONAL:op EXPRESION:der
+    {: RESULT = new CondRel(op, izq, der, izqleft, izqright); :}
+    | DEL_PARENTESIS_ABRE CONDICION:c DEL_PARENTESIS_CIERRA
+    {: RESULT = c; :} ;
+
+OPERADOR_RELACIONAL ::= OP_MAYOR
+    {: RESULT = OpRel.MAYOR; :}
+    | OP_MENOR
+    {: RESULT = OpRel.MENOR; :}
+    | OP_MAYOR_IGUAL
+    {: RESULT = OpRel.MAYOR_IGUAL; :}
+    | OP_MENOR_IGUAL
+    {: RESULT = OpRel.MENOR_IGUAL; :}
+    | OP_IGUAL
+    {: RESULT = OpRel.IGUAL; :}
+    | OP_DIFERENTE
+    {: RESULT = OpRel.DIFERENTE; :} ;
+
+EXPRESION ::= EXPRESION:izq OP_SUMA:op TERMINO:der
+    {: RESULT = new ExpBinaria(OpArit.SUMA, izq, der, opleft, opright); :}
+    | EXPRESION:izq OP_RESTA:op TERMINO:der
+    {: RESULT = new ExpBinaria(OpArit.RESTA, izq, der, opleft, opright); :}
+    | TERMINO:t
+    {: RESULT = t; :} ;
+
+TERMINO ::= TERMINO:izq OP_MULTIPLICACION:op FACTOR:der
+    {: RESULT = new ExpBinaria(OpArit.MULTIPLICACION, izq, der, opleft, opright); :}
+    | TERMINO:izq OP_DIVISION:op FACTOR:der
+    {: RESULT = new ExpBinaria(OpArit.DIVISION, izq, der, opleft, opright); :}
+    | FACTOR:f
+    {: RESULT = f; :} ;
+
+FACTOR ::= ID:id
+    {: RESULT = new ExpId(id, idleft, idright); :}
+    | NUM_ENTERO:n
+    {: RESULT = new ExpEntero(n, nleft, nright); :}
+    | NUM_REAL:n
+    {: RESULT = new ExpReal(n, nleft, nright); :}
+    | DEL_PARENTESIS_ABRE EXPRESION:e DEL_PARENTESIS_CIERRA
+    {: RESULT = e; :} ;
