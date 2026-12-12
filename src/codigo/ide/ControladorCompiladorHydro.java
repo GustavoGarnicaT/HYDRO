@@ -1,10 +1,10 @@
 package codigo.ide;
 
 import codigo.ErrorHYDRO;
-import codigo.LexerCup;
 import codigo.Principal;
-import codigo.Sintax;
+import codigo.SintaxConDiagnosticos;
 import codigo.Tokens;
+import codigo.sym;
 import codigo.ast.Programa;
 import java.io.Reader;
 import java.io.StringReader;
@@ -13,14 +13,58 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Controlador que conecta la IDE con el compilador HYDRO existente.
  * Ejecuta el análisis léxico y sintáctico reutilizando Lexer/LexerCup/Sintax
- * sin modificar la lógica del compilador.
+ * sin duplicar la lógica del compilador.
  */
 public class ControladorCompiladorHydro {
+
+    /**
+     * Token reconocido por el analizador léxico, con su categoría y posición.
+     * La línea y la columna se conservan en base 0 (convención interna del
+     * compilador); la interfaz las presenta en base 1.
+     */
+    public static class TokenAnalizado {
+        /** Texto exacto reconocido por el lexer. */
+        private final String lexema;
+        /** Categoría léxica real definida en {@link Tokens}. */
+        private final Tokens tipo;
+        /** Línea de inicio (base 0 interna). */
+        private final int linea;
+        /** Columna de inicio (base 0 interna). */
+        private final int columna;
+
+        /**
+         * Crea un token analizado.
+         *
+         * @param lexema texto reconocido
+         * @param tipo categoría léxica
+         * @param linea línea de inicio (base 0)
+         * @param columna columna de inicio (base 0)
+         */
+        public TokenAnalizado(String lexema, Tokens tipo, int linea, int columna) {
+            this.lexema = lexema;
+            this.tipo = tipo;
+            this.linea = linea;
+            this.columna = columna;
+        }
+
+        /** @return texto reconocido */
+        public String getLexema() { return lexema; }
+        /** @return categoría léxica */
+        public Tokens getToken() { return tipo; }
+        /** @return nombre real de la categoría léxica */
+        public String getTipo() { return tipo != null ? tipo.name() : ""; }
+        /** @return línea de inicio (base 0) */
+        public int getLinea() { return linea; }
+        /** @return columna de inicio (base 0) */
+        public int getColumna() { return columna; }
+    }
 
     /**
      * Mensaje de diagnóstico (léxico o sintáctico) adaptado para la tabla de errores de la UI.
@@ -67,21 +111,24 @@ public class ControladorCompiladorHydro {
 
     /**
      * Resultado del análisis léxico.
-     * Contiene el texto mostrado en consola/pestaña, errores y mensajes para la tabla.
+     * Contiene tokens válidos, errores y el texto mostrado en la pestaña de análisis.
      */
     public static class ResultadoLexico {
         private final String outputText;
         private final List<ErrorHYDRO> errors;
         private final List<MensajeDiagnostico> messages;
+        private final List<TokenAnalizado> tokens;
         private final boolean hasErrors;
 
         /**
          * Crea el resultado del análisis léxico.
          */
-        public ResultadoLexico(String outputText, List<ErrorHYDRO> errors, List<MensajeDiagnostico> messages, boolean hasErrors) {
+        public ResultadoLexico(String outputText, List<ErrorHYDRO> errors,
+                List<MensajeDiagnostico> messages, List<TokenAnalizado> tokens, boolean hasErrors) {
             this.outputText = outputText;
             this.errors = errors;
             this.messages = messages;
+            this.tokens = tokens;
             this.hasErrors = hasErrors;
         }
 
@@ -91,19 +138,22 @@ public class ControladorCompiladorHydro {
         public List<ErrorHYDRO> getErrors() { return errors; }
         /** @return mensajes adaptados para la UI */
         public List<MensajeDiagnostico> getMessages() { return messages; }
+        /** @return tokens válidos reconocidos, en orden de aparición */
+        public List<TokenAnalizado> getTokens() { return tokens; }
         /** @return {@code true} si hubo errores léxicos */
         public boolean hasErrors() { return hasErrors; }
     }
 
     /**
      * Resultado del análisis sintáctico.
-     * Indica ?xito, bloqueo por errores léxicos, mensaje, error y AST.
+     * Indica éxito, bloqueo por errores léxicos, mensaje, error y AST.
      */
     public static class ResultadoSintactico {
         private final boolean success;
         private final boolean blockedByLexicalErrors;
         private final String message;
         private final ErrorHYDRO error;
+        private final List<ErrorHYDRO> errors;
         private final Programa ast;
         private final List<MensajeDiagnostico> messages;
 
@@ -111,24 +161,27 @@ public class ControladorCompiladorHydro {
          * Crea el resultado del análisis sintáctico.
          */
         public ResultadoSintactico(boolean success, boolean blockedByLexicalErrors, String message,
-                ErrorHYDRO error, Programa ast, List<MensajeDiagnostico> messages) {
+                ErrorHYDRO error, List<ErrorHYDRO> errors, Programa ast, List<MensajeDiagnostico> messages) {
             this.success = success;
             this.blockedByLexicalErrors = blockedByLexicalErrors;
             this.message = message;
             this.error = error;
+            this.errors = errors;
             this.ast = ast;
             this.messages = messages;
         }
 
         /** @return {@code true} si el análisis sintáctico fue correcto */
         public boolean isSuccess() { return success; }
-        /** @return {@code true} si se bloque? por errores léxicos previos */
+        /** @return {@code true} si se bloqueó por errores léxicos previos */
         public boolean isBlockedByLexicalErrors() { return blockedByLexicalErrors; }
         /** @return mensaje de resultado para la UI */
         public String getMessage() { return message; }
         /** @return error sintáctico (si existe) */
         public ErrorHYDRO getError() { return error; }
-        /** @return AST generado (si hubo ?xito) */
+        /** @return diagnósticos léxicos y sintácticos, ordenados por fuente. */
+        public List<ErrorHYDRO> getErrors() { return errors; }
+        /** @return AST generado (si hubo éxito) */
         public Programa getAst() { return ast; }
         /** @return mensajes adaptados para la UI */
         public List<MensajeDiagnostico> getMessages() { return messages; }
@@ -136,20 +189,21 @@ public class ControladorCompiladorHydro {
 
     /**
      * Ejecuta el análisis léxico del código fuente.
-     * Usa reflexi?n para invocar el lexer existente y conservar su comportamiento.
+     * Reutiliza el lexer existente y recoge tokens válidos y errores por separado.
      *
      * @param source código fuente HYDRO
-     * @return resultado léxico con tokens y errores
+     * @return resultado léxico con tokens, errores y texto de detalle
      */
     public ResultadoLexico analizarLexico(String source) {
         Principal.erroresLexicos = false;
-        int cont = 1;
         ArrayList<ErrorHYDRO> errores = new ArrayList<ErrorHYDRO>();
         ArrayList<MensajeDiagnostico> messages = new ArrayList<MensajeDiagnostico>();
-        String resultado = "L?NEA " + cont + "\t\tS?MBOLO\n";
+        ArrayList<TokenAnalizado> tokens = new ArrayList<TokenAnalizado>();
+        Set<String> clavesError = new HashSet<String>();
+        String resultado = "LÍNEA 1\t\tSÍMBOLO\n";
 
         try {
-            // Carga y ejecución del lexer por reflexi?n para mantener compatibilidad con la clase existente.
+            // Carga y ejecución del lexer por reflexión para conservar la clase existente.
             Class<?> lexerClass = Class.forName("codigo.Lexer");
             Constructor<?> ctor = lexerClass.getDeclaredConstructor(Reader.class);
             ctor.setAccessible(true);
@@ -158,8 +212,12 @@ public class ControladorCompiladorHydro {
             yylex.setAccessible(true);
             Field lexemeField = lexerClass.getDeclaredField("lexeme");
             Field errorLexicoField = lexerClass.getDeclaredField("errorLexico");
+            Field lineaField = lexerClass.getDeclaredField("yyline");
+            Field columnaField = lexerClass.getDeclaredField("yycolumn");
             lexemeField.setAccessible(true);
             errorLexicoField.setAccessible(true);
+            lineaField.setAccessible(true);
+            columnaField.setAccessible(true);
 
             while (true) {
                 Tokens token;
@@ -168,12 +226,12 @@ public class ControladorCompiladorHydro {
                 } catch (Exception ex) {
                     Throwable cause = (ex.getCause() != null) ? ex.getCause() : ex;
                     ErrorHYDRO err = new ErrorHYDRO("ERR_LEX_01", "Error al leer la entrada léxica", 0, 0, "");
-                    errores.add(err);
-                    messages.add(aMensajeDiagnostico("Léxico", err));
+                    registrarErrorLexico(err, errores, messages, clavesError);
                     Principal.erroresLexicos = true;
                     resultado += "  <Error léxico>\t\t" + textoSeguro(cause.getMessage() != null ? cause.getMessage() : cause.toString()) + "\n";
                     String output = resultado + construirTextoErroresLexicos(errores);
-                    return new ResultadoLexico(output, Collections.unmodifiableList(errores), Collections.unmodifiableList(messages), true);
+                    return new ResultadoLexico(output, Collections.unmodifiableList(errores),
+                            Collections.unmodifiableList(messages), Collections.unmodifiableList(tokens), true);
                 }
 
                 // Fin de archivo: no hay más tokens.
@@ -183,224 +241,235 @@ public class ControladorCompiladorHydro {
                         Principal.erroresLexicos = true;
                         output = resultado + construirTextoErroresLexicos(errores);
                     }
-                    return new ResultadoLexico(output, Collections.unmodifiableList(errores), Collections.unmodifiableList(messages), !errores.isEmpty());
+                    return new ResultadoLexico(output, Collections.unmodifiableList(errores),
+                            Collections.unmodifiableList(messages), Collections.unmodifiableList(tokens), !errores.isEmpty());
                 }
 
-                String lexeme = (String) lexemeField.get(lexer);
+                String lexeme = textoSeguro((String) lexemeField.get(lexer));
                 ErrorHYDRO errorLexico = (ErrorHYDRO) errorLexicoField.get(lexer);
+                int linea = lineaField.getInt(lexer);
+                int columna = columnaField.getInt(lexer);
 
-                // Mapeo de tokens a texto legible para la pestaña de análisis léxico.
-                switch (token) {
-                    case KW_HYDRO:
-                        resultado += "  <Reservada hydro>\t" + lexeme + "\n";
-                        break;
-                    case KW_ZONA:
-                        resultado += "  <Reservada zona>\t" + lexeme + "\n";
-                        break;
-                    case KW_TUBERIA:
-                        resultado += "  <Reservada tuberia>\t" + lexeme + "\n";
-                        break;
-                    case KW_NODO:
-                        resultado += "  <Reservada nodo>\t" + lexeme + "\n";
-                        break;
-                    case KW_SENSOR:
-                        resultado += "  <Reservada sensor>\t" + lexeme + "\n";
-                        break;
-                    case KW_VALVULA:
-                        resultado += "  <Reservada valvula>\t" + lexeme + "\n";
-                        break;
-                    case KW_COMPUERTA:
-                        resultado += "  <Reservada compuerta>\t" + lexeme + "\n";
-                        break;
-                    case KW_REGLA:
-                        resultado += "  <Reservada regla>\t" + lexeme + "\n";
-                        break;
-                    case KW_CUANDO:
-                        resultado += "  <Reservada cuando>\t" + lexeme + "\n";
-                        break;
-                    case KW_ENTONCES:
-                        resultado += "  <Reservada entonces>\t" + lexeme + "\n";
-                        break;
-                    case KW_ALERTA:
-                        resultado += "  <Reservada alerta>\t" + lexeme + "\n";
-                        break;
-                    case KW_INCIDENTE:
-                        resultado += "  <Reservada incidente>\t" + lexeme + "\n";
-                        break;
-                    case KW_ACTIVAR:
-                        resultado += "  <Reservada activar>\t" + lexeme + "\n";
-                        break;
-                    case KW_DESACTIVAR:
-                        resultado += "  <Reservada desactivar>\t" + lexeme + "\n";
-                        break;
-                    case KW_REPORTE:
-                        resultado += "  <Reservada reporte>\t" + lexeme + "\n";
-                        break;
-                    case KW_FIN:
-                        resultado += "  <Reservada fin>\t" + lexeme + "\n";
-                        break;
-                    case TIPO_PRESION:
-                        resultado += "  <Tipo presi?n>\t\t" + lexeme + "\n";
-                        break;
-                    case TIPO_CAUDAL:
-                        resultado += "  <Tipo caudal>\t\t" + lexeme + "\n";
-                        break;
-                    case TIPO_TURBIDEZ:
-                        resultado += "  <Tipo turbidez>\t\t" + lexeme + "\n";
-                        break;
-                    case TIPO_GAS:
-                        resultado += "  <Tipo gas>\t\t" + lexeme + "\n";
-                        break;
-                    case TIPO_ACUSTICO:
-                        resultado += "  <Tipo ac?stico>\t\t" + lexeme + "\n";
-                        break;
-                    case TIPO_PIEZOELECTRICO:
-                        resultado += "  <Tipo piezoel?ctrico>\t" + lexeme + "\n";
-                        break;
-                    case OP_LOGICO_Y:
-                        resultado += "  <Operador l?gico Y>\t" + lexeme + "\n";
-                        break;
-                    case OP_LOGICO_O:
-                        resultado += "  <Operador l?gico O>\t" + lexeme + "\n";
-                        break;
-                    case OP_LOGICO_NO:
-                        resultado += "  <Operador l?gico NO>\t" + lexeme + "\n";
-                        break;
-                    case ID:
-                        resultado += "  <Identificador>\t\t" + lexeme + "\n";
-                        break;
-                    case NUM_ENTERO:
-                        resultado += "  <Entero>\t\t" + lexeme + "\n";
-                        break;
-                    case NUM_REAL:
-                        resultado += "  <Real>\t\t" + lexeme + "\n";
-                        break;
-                    case CADENA:
-                        resultado += "  <Cadena>\t\t" + lexeme + "\n";
-                        break;
-                    case OP_ASIGNACION:
-                        resultado += "  <Operador asignación>\t" + lexeme + "\n";
-                        break;
-                    case OP_MAYOR:
-                        resultado += "  <Operador mayor>\t" + lexeme + "\n";
-                        break;
-                    case OP_MENOR:
-                        resultado += "  <Operador menor>\t" + lexeme + "\n";
-                        break;
-                    case OP_MAYOR_IGUAL:
-                        resultado += "  <Operador mayor o igual>\t" + lexeme + "\n";
-                        break;
-                    case OP_MENOR_IGUAL:
-                        resultado += "  <Operador menor o igual>\t" + lexeme + "\n";
-                        break;
-                    case OP_IGUAL:
-                        resultado += "  <Operador igual>\t" + lexeme + "\n";
-                        break;
-                    case OP_DIFERENTE:
-                        resultado += "  <Operador diferente>\t" + lexeme + "\n";
-                        break;
-                    case OP_SUMA:
-                        resultado += "  <Operador suma>\t" + lexeme + "\n";
-                        break;
-                    case OP_RESTA:
-                        resultado += "  <Operador resta>\t" + lexeme + "\n";
-                        break;
-                    case OP_MULTIPLICACION:
-                        resultado += "  <Operador multiplicaci?n>\t" + lexeme + "\n";
-                        break;
-                    case OP_DIVISION:
-                        resultado += "  <Operador divisi?n>\t" + lexeme + "\n";
-                        break;
-                    case DEL_LLAVE_ABRE:
-                        resultado += "  <Llave de apertura>\t" + lexeme + "\n";
-                        break;
-                    case DEL_LLAVE_CIERRA:
-                        resultado += "  <Llave de cierre>\t" + lexeme + "\n";
-                        break;
-                    case DEL_PARENTESIS_ABRE:
-                        resultado += "  <Par?ntesis de apertura>\t" + lexeme + "\n";
-                        break;
-                    case DEL_PARENTESIS_CIERRA:
-                        resultado += "  <Par?ntesis de cierre>\t" + lexeme + "\n";
-                        break;
-                    case DEL_PUNTO_COMA:
-                        resultado += "  <Punto y coma>\t" + lexeme + "\n";
-                        break;
-                    case DEL_DOS_PUNTOS:
-                        resultado += "  <Dos puntos>\t\t" + lexeme + "\n";
-                        break;
-                    case DEL_COMA:
-                        resultado += "  <Coma>\t\t" + lexeme + "\n";
-                        break;
-                    case ERROR:
-                        // El lexer puede devolver ERROR con o sin objeto ErrorHYDRO detallado.
-                        if (errorLexico != null) {
-                            errores.add(errorLexico);
-                            messages.add(aMensajeDiagnostico("Léxico", errorLexico));
-                            resultado += "  <Error léxico>\t\t" + lexeme + " (" + errorLexico.getCodigo() + ")\n";
-                        } else {
-                            ErrorHYDRO err = new ErrorHYDRO("ERR_LEX_01", "Carácter no reconocido", 0, 0, lexeme);
-                            errores.add(err);
-                            messages.add(aMensajeDiagnostico("Léxico", err));
-                            resultado += "  <Error léxico>\t\t" + lexeme + "\n";
-                        }
-                        break;
-                    default:
-                        resultado += "  <" + token + ">\t\t" + lexeme + "\n";
-                        break;
+                // Un token de error nunca se presenta como token válido.
+                if (token == Tokens.ERROR) {
+                    ErrorHYDRO err = (errorLexico != null)
+                            ? errorLexico
+                            : new ErrorHYDRO("ERR_LEX_01", "Carácter no reconocido", linea, columna, lexeme);
+                    registrarErrorLexico(err, errores, messages, clavesError);
+                    resultado += "  <Error léxico>\t\t" + lexeme + " (" + err.getCodigo() + ")\n";
+                    continue;
                 }
+
+                // Algunos errores recuperables (por ejemplo "12.") devuelven un token
+                // numérico acompañado de un ErrorHYDRO. Se mantienen separados de los
+                // tokens válidos para no presentar lexemas inválidos como reconocidos.
+                if (errorLexico != null) {
+                    registrarErrorLexico(errorLexico, errores, messages, clavesError);
+                    resultado += "  <Error léxico>\t\t" + lexeme + " (" + errorLexico.getCodigo() + ")\n";
+                    continue;
+                }
+
+                tokens.add(new TokenAnalizado(lexeme, token, linea, columna));
+                resultado += formatearToken(token, lexeme);
             }
         } catch (Exception ex) {
             // Error al inicializar/reflejar el lexer: se reporta como error léxico.
             Throwable cause = (ex.getCause() != null) ? ex.getCause() : ex;
-            ErrorHYDRO err = new ErrorHYDRO("ERR_LEX_01", "Error al inicializar analizador léxico", 0, 0, "");
-            errores.add(err);
-            messages.add(aMensajeDiagnostico("Léxico", err));
+            ErrorHYDRO err = new ErrorHYDRO("ERR_LEX_01", "Error al inicializar el analizador léxico", 0, 0, "");
+            registrarErrorLexico(err, errores, messages, clavesError);
             Principal.erroresLexicos = true;
-            String output = "L?NEA 1\t\tS?MBOLO\n  <Error léxico>\t\t" + textoSeguro(cause.getMessage() != null ? cause.getMessage() : cause.toString()) + "\n" + construirTextoErroresLexicos(errores);
-            return new ResultadoLexico(output, Collections.unmodifiableList(errores), Collections.unmodifiableList(messages), true);
+            String output = "LÍNEA 1\t\tSÍMBOLO\n  <Error léxico>\t\t"
+                    + textoSeguro(cause.getMessage() != null ? cause.getMessage() : cause.toString())
+                    + "\n" + construirTextoErroresLexicos(errores);
+            return new ResultadoLexico(output, Collections.unmodifiableList(errores),
+                    Collections.unmodifiableList(messages), Collections.unmodifiableList(tokens), true);
         }
     }
 
     /**
-     * Ejecuta el análisis sintáctico si no hay errores léxicos.
-     * Reutiliza el parser CUP existente y devuelve el AST o el error detectado.
+     * Registra un error léxico sin duplicar entradas idénticas.
+     */
+    private static void registrarErrorLexico(ErrorHYDRO err, List<ErrorHYDRO> errores,
+            List<MensajeDiagnostico> messages, Set<String> clavesError) {
+        if (err == null) {
+            return;
+        }
+        String clave = textoSeguro(err.getCodigo()) + "\u0000"
+                + err.getLinea() + "\u0000"
+                + err.getColumna() + "\u0000"
+                + textoSeguro(err.getLexema()) + "\u0000"
+                + textoSeguro(err.getMensaje());
+        if (clavesError.add(clave)) {
+            errores.add(err);
+            messages.add(aMensajeDiagnostico("Léxico", err));
+        }
+    }
+
+    /**
+     * Ejecuta CUP incluso si el análisis léxico encontró errores. El scanner
+     * filtrado omite esos fragmentos ya diagnosticados para que no se etiqueten
+     * como errores sintácticos.
      *
      * @param source código fuente HYDRO
      * @param lexicalResult resultado léxico previo
      * @return resultado sintáctico
      */
     public ResultadoSintactico analizarSintactico(String source, ResultadoLexico lexicalResult) {
-        if (lexicalResult != null && lexicalResult.hasErrors()) {
-            String msg = "Errores léxicos detectados; análisis sintáctico no ejecutado.\n" + construirTextoErroresLexicos(lexicalResult.getErrors());
-            return new ResultadoSintactico(false, true, msg, null, null, Collections.<MensajeDiagnostico>emptyList());
-        }
-
-        Sintax s = new Sintax(new LexerCup(new StringReader(source)));
+        List<ErrorHYDRO> erroresLexicos = lexicalResult != null
+                ? lexicalResult.getErrors() : Collections.<ErrorHYDRO>emptyList();
+        List<TokenAnalizado> tokens = lexicalResult != null
+                ? lexicalResult.getTokens() : Collections.<TokenAnalizado>emptyList();
+        SintaxConDiagnosticos s = new SintaxConDiagnosticos(
+                new ScannerTokensHydro(tokens, source, erroresLexicos), erroresLexicos);
+        Exception fallo = null;
         try {
             s.parse();
-            if (s.errorSintactico == null) {
-                return new ResultadoSintactico(true, false, "Análisis sintáctico realizado correctamente.", null, s.programaAST, Collections.<MensajeDiagnostico>emptyList());
-            }
-            ErrorHYDRO e = s.errorSintactico;
-            ArrayList<MensajeDiagnostico> messages = new ArrayList<MensajeDiagnostico>();
-            messages.add(aMensajeDiagnostico("Sintáctico", e));
-            return new ResultadoSintactico(false, false, formatearErrorSintactico(e), e, null, Collections.unmodifiableList(messages));
         } catch (Exception ex) {
-            // CUP puede lanzar excepci?n después de registrar el error sintáctico.
-            if (s.errorSintactico != null) {
-                ErrorHYDRO e = s.errorSintactico;
-                ArrayList<MensajeDiagnostico> messages = new ArrayList<MensajeDiagnostico>();
-                messages.add(aMensajeDiagnostico("Sintáctico", e));
-                return new ResultadoSintactico(false, false, formatearErrorSintactico(e), e, null, Collections.unmodifiableList(messages));
-            }
-            String detail = (ex.getMessage() != null ? ex.getMessage() : "inesperado");
-            String msg = "Error de sintaxis: " + detail;
-            ErrorHYDRO e = new ErrorHYDRO("SIN_01", "Error de sintaxis: " + detail, -1, -1, "#");
-            ArrayList<MensajeDiagnostico> messages = new ArrayList<MensajeDiagnostico>();
-            messages.add(aMensajeDiagnostico("Sintáctico", e));
-            return new ResultadoSintactico(false, false, msg, e, null, Collections.unmodifiableList(messages));
+            fallo = ex;
         }
+
+        ArrayList<ErrorHYDRO> sintacticos = new ArrayList<ErrorHYDRO>();
+        for (SintaxConDiagnosticos.ContextoError contexto : s.getErrores()) {
+            sintacticos.add(enriquecerConSugerencia(contexto));
+        }
+        if (fallo != null && sintacticos.isEmpty()) {
+            String detalle = fallo.getMessage() != null ? fallo.getMessage() : "inesperado";
+            sintacticos.add(new ErrorHYDRO("SIN_01", "Error de sintaxis: " + detalle, -1, -1, "#"));
+        }
+
+        ArrayList<DiagnosticoInterno> todos = new ArrayList<DiagnosticoInterno>();
+        for (ErrorHYDRO e : erroresLexicos) todos.add(new DiagnosticoInterno("Léxico", e));
+        for (ErrorHYDRO e : sintacticos) todos.add(new DiagnosticoInterno("Sintáctico", e));
+        Collections.sort(todos);
+        deduplicar(todos);
+
+        ArrayList<ErrorHYDRO> errores = new ArrayList<ErrorHYDRO>();
+        ArrayList<MensajeDiagnostico> mensajes = new ArrayList<MensajeDiagnostico>();
+        ErrorHYDRO primeroSintactico = null;
+        for (DiagnosticoInterno d : todos) {
+            errores.add(d.error);
+            mensajes.add(aMensajeDiagnostico(d.tipo, d.error));
+            if (primeroSintactico == null && "Sintáctico".equals(d.tipo)) primeroSintactico = d.error;
+        }
+        boolean exito = errores.isEmpty() && s.programaAST != null;
+        String mensaje = exito ? "Análisis sintáctico realizado correctamente."
+                : construirTextoDiagnosticos(todos);
+        return new ResultadoSintactico(exito, false, mensaje, primeroSintactico,
+                Collections.unmodifiableList(errores), exito ? s.programaAST : null,
+                Collections.unmodifiableList(mensajes));
+    }
+
+    /** Conserva SIN_01 y su posición, añadiendo una ayuda solo con evidencia CUP. */
+    private static ErrorHYDRO enriquecerConSugerencia(SintaxConDiagnosticos.ContextoError contexto) {
+        if (contexto != null && contexto.isFaltaPuntoComa()) {
+            return errorFaltaPuntoComa(contexto.getSimbolo());
+        }
+        ErrorHYDRO faltaPuntoComa = diagnosticoFaltaPuntoComa(contexto);
+        if (faltaPuntoComa != null) {
+            return faltaPuntoComa;
+        }
+        if (contexto == null || contexto.getTerminalInesperado() != sym.ID) {
+            return traducirTokenInesperado(errorDe(contexto));
+        }
+        ErrorHYDRO error = errorDe(contexto);
+        if (error == null) {
+            return null;
+        }
+        String sugerencia = SugeridorReservadasHydro.sugerir(error.getLexema(), contexto.getTerminalesEsperados());
+        if (sugerencia == null) {
+            return traducirTokenInesperado(error);
+        }
+        String mensaje = "Identificador inesperado \"" + error.getLexema()
+                + "\". ¿Quisiste escribir \"" + sugerencia + "\"?";
+        return new ErrorHYDRO(error.getCodigo(), mensaje, error.getLinea(), error.getColumna(), error.getLexema());
+    }
+
+    private static ErrorHYDRO errorFaltaPuntoComa(java_cup.runtime.Symbol posicion) {
+        if (posicion == null) return null;
+        return new ErrorHYDRO("SIN_01", "Falta ';' al final de la declaración.",
+                posicion.left, posicion.right, ";");
+    }
+
+    /**
+     * CUP informa la siguiente declaración, no el carácter ausente. Cuando el
+     * estado esperaba ';' y el último terminal permite ubicar su final, se
+     * publica un diagnóstico de inserción en esa posición exacta.
+     */
+    private static ErrorHYDRO diagnosticoFaltaPuntoComa(SintaxConDiagnosticos.ContextoError contexto) {
+        if (contexto == null
+                || !contexto.getTerminalesEsperados().contains(Integer.valueOf(sym.DEL_PUNTO_COMA))) {
+            return null;
+        }
+        java_cup.runtime.Symbol previo = contexto.getUltimoTerminalAceptado();
+        if (previo == null || previo.left < 0 || previo.right < 0 || previo.value == null
+                || !esFinalDeclaracion(previo.sym)) {
+            return null;
+        }
+        String lexemaPrevio = previo.value.toString();
+        if (lexemaPrevio.isEmpty()) return null;
+        return new ErrorHYDRO("SIN_01", "Falta ';' al final de la declaración.",
+                previo.left, previo.right + lexemaPrevio.length(), ";");
+    }
+
+    private static boolean esFinalDeclaracion(int terminal) {
+        return terminal == sym.ID || terminal == sym.TIPO_PRESION || terminal == sym.TIPO_CAUDAL
+                || terminal == sym.TIPO_TURBIDEZ || terminal == sym.TIPO_GAS
+                || terminal == sym.TIPO_ACUSTICO || terminal == sym.TIPO_PIEZOELECTRICO;
+    }
+
+    /** Unifica el diagnóstico sintáctico visible sin alterar el error de CUP. */
+    private static ErrorHYDRO traducirTokenInesperado(ErrorHYDRO error) {
+        if (error == null || !"SIN_01".equals(error.getCodigo())) {
+            return error;
+        }
+        String lexema = textoSeguro(error.getLexema());
+        if (lexema.isEmpty()) {
+            lexema = "EOF";
+        }
+        return new ErrorHYDRO(error.getCodigo(), "Token inesperado \"" + lexema + "\".",
+                error.getLinea(), error.getColumna(), error.getLexema());
+    }
+
+    private static ErrorHYDRO errorDe(SintaxConDiagnosticos.ContextoError contexto) {
+        if (contexto == null || contexto.getSimbolo() == null) return null;
+        java_cup.runtime.Symbol s = contexto.getSimbolo();
+        String lexema = s.value == null ? "EOF" : s.value.toString();
+        return new ErrorHYDRO("SIN_01", "Token inesperado \"" + lexema + "\".", s.left, s.right, lexema);
+    }
+
+    private static final class DiagnosticoInterno implements Comparable<DiagnosticoInterno> {
+        private final String tipo; private final ErrorHYDRO error;
+        private DiagnosticoInterno(String tipo, ErrorHYDRO error) { this.tipo = tipo; this.error = error; }
+        @Override public int compareTo(DiagnosticoInterno otro) {
+            int l1 = error.getLinea() < 0 ? Integer.MAX_VALUE : error.getLinea();
+            int l2 = otro.error.getLinea() < 0 ? Integer.MAX_VALUE : otro.error.getLinea();
+            if (l1 != l2) return l1 - l2;
+            int c1 = error.getColumna() < 0 ? Integer.MAX_VALUE : error.getColumna();
+            int c2 = otro.error.getColumna() < 0 ? Integer.MAX_VALUE : otro.error.getColumna();
+            if (c1 != c2) return c1 - c2;
+            return "Léxico".equals(tipo) == "Léxico".equals(otro.tipo) ? 0 : ("Léxico".equals(tipo) ? -1 : 1);
+        }
+    }
+
+    private static void deduplicar(List<DiagnosticoInterno> diagnosticos) {
+        Set<String> vistos = new HashSet<String>();
+        for (java.util.Iterator<DiagnosticoInterno> i = diagnosticos.iterator(); i.hasNext();) {
+            DiagnosticoInterno d = i.next();
+            String clave = d.tipo + "\u0000" + d.error.getCodigo() + "\u0000" + d.error.getLinea()
+                    + "\u0000" + d.error.getColumna() + "\u0000" + d.error.getLexema();
+            if (!vistos.add(clave)) i.remove();
+        }
+    }
+
+    private static String construirTextoDiagnosticos(List<DiagnosticoInterno> diagnosticos) {
+        StringBuilder texto = new StringBuilder("Diagnósticos detectados:\n");
+        for (DiagnosticoInterno d : diagnosticos) {
+            texto.append("[").append(d.tipo).append(" ").append(d.error.getCodigo()).append("] Línea ")
+                    .append(d.error.getLinea() >= 0 ? d.error.getLinea() + 1 : "?").append(", Columna ")
+                    .append(d.error.getColumna() >= 0 ? d.error.getColumna() + 1 : "?").append(": ")
+                    .append(d.error.getMensaje()).append("\n");
+        }
+        return texto.toString();
     }
 
     /**
@@ -444,10 +513,170 @@ public class ControladorCompiladorHydro {
         if (lexema == null) {
             lexema = "";
         }
-        return new MensajeDiagnostico(tipo, textoSeguro(e.getCodigo()), e.getLinea(), e.getColumna(), textoSeguro(e.getMensaje()), lexema);
+        return new MensajeDiagnostico(tipo, textoSeguro(e.getCodigo()), e.getLinea(), e.getColumna(),
+                textoSeguro(e.getMensaje()), lexema);
     }
 
-    /** Devuelve cadena vac?a cuando el valor es nulo (evita null en la UI). */
+    /**
+     * Devuelve una descripción legible para cada categoría léxica.
+     * Se usa únicamente en la pestaña de análisis léxico; la tabla de tokens
+     * muestra el nombre real de la categoría definida en {@link Tokens}.
+     */
+    private static String formatearToken(Tokens token, String lexema) {
+        String descripcion;
+        switch (token) {
+            case KW_HYDRO:
+                descripcion = "Reservada HYDRO";
+                break;
+            case KW_ZONA:
+                descripcion = "Reservada ZONA";
+                break;
+            case KW_TUBERIA:
+                descripcion = "Reservada TUBERIA";
+                break;
+            case KW_NODO:
+                descripcion = "Reservada NODO";
+                break;
+            case KW_SENSOR:
+                descripcion = "Reservada SENSOR";
+                break;
+            case KW_VALVULA:
+                descripcion = "Reservada VALVULA";
+                break;
+            case KW_COMPUERTA:
+                descripcion = "Reservada COMPUERTA";
+                break;
+            case KW_REGLA:
+                descripcion = "Reservada REGLA";
+                break;
+            case KW_CUANDO:
+                descripcion = "Reservada CUANDO";
+                break;
+            case KW_ENTONCES:
+                descripcion = "Reservada ENTONCES";
+                break;
+            case KW_ALERTA:
+                descripcion = "Reservada ALERTA";
+                break;
+            case KW_INCIDENTE:
+                descripcion = "Reservada INCIDENTE";
+                break;
+            case KW_ACTIVAR:
+                descripcion = "Reservada ACTIVAR";
+                break;
+            case KW_DESACTIVAR:
+                descripcion = "Reservada DESACTIVAR";
+                break;
+            case KW_REPORTE:
+                descripcion = "Reservada REPORTE";
+                break;
+            case KW_FIN:
+                descripcion = "Reservada FIN";
+                break;
+            case TIPO_PRESION:
+                descripcion = "Tipo de sensor PRESION";
+                break;
+            case TIPO_CAUDAL:
+                descripcion = "Tipo de sensor CAUDAL";
+                break;
+            case TIPO_TURBIDEZ:
+                descripcion = "Tipo de sensor TURBIDEZ";
+                break;
+            case TIPO_GAS:
+                descripcion = "Tipo de sensor GAS";
+                break;
+            case TIPO_ACUSTICO:
+                descripcion = "Tipo de sensor ACUSTICO";
+                break;
+            case TIPO_PIEZOELECTRICO:
+                descripcion = "Tipo de sensor PIEZOELECTRICO";
+                break;
+            case OP_LOGICO_Y:
+                descripcion = "Operador lógico Y";
+                break;
+            case OP_LOGICO_O:
+                descripcion = "Operador lógico O";
+                break;
+            case OP_LOGICO_NO:
+                descripcion = "Operador lógico NO";
+                break;
+            case ID:
+                descripcion = "Identificador";
+                break;
+            case NUM_ENTERO:
+                descripcion = "Número entero";
+                break;
+            case NUM_REAL:
+                descripcion = "Número real";
+                break;
+            case CADENA:
+                descripcion = "Cadena";
+                break;
+            case OP_ASIGNACION:
+                descripcion = "Operador asignación";
+                break;
+            case OP_MAYOR:
+                descripcion = "Operador mayor";
+                break;
+            case OP_MENOR:
+                descripcion = "Operador menor";
+                break;
+            case OP_MAYOR_IGUAL:
+                descripcion = "Operador mayor o igual";
+                break;
+            case OP_MENOR_IGUAL:
+                descripcion = "Operador menor o igual";
+                break;
+            case OP_IGUAL:
+                descripcion = "Operador igual";
+                break;
+            case OP_DIFERENTE:
+                descripcion = "Operador diferente";
+                break;
+            case OP_SUMA:
+                descripcion = "Operador suma";
+                break;
+            case OP_RESTA:
+                descripcion = "Operador resta";
+                break;
+            case OP_MULTIPLICACION:
+                descripcion = "Operador multiplicación";
+                break;
+            case OP_DIVISION:
+                descripcion = "Operador división";
+                break;
+            case DEL_LLAVE_ABRE:
+                descripcion = "Llave de apertura";
+                break;
+            case DEL_LLAVE_CIERRA:
+                descripcion = "Llave de cierre";
+                break;
+            case DEL_PARENTESIS_ABRE:
+                descripcion = "Paréntesis de apertura";
+                break;
+            case DEL_PARENTESIS_CIERRA:
+                descripcion = "Paréntesis de cierre";
+                break;
+            case DEL_PUNTO_COMA:
+                descripcion = "Punto y coma";
+                break;
+            case DEL_DOS_PUNTOS:
+                descripcion = "Dos puntos";
+                break;
+            case DEL_COMA:
+                descripcion = "Coma";
+                break;
+            case ERROR:
+                descripcion = "Error léxico";
+                break;
+            default:
+                descripcion = token.name();
+                break;
+        }
+        return String.format("  <%-28s %s%n", descripcion, lexema);
+    }
+
+    /** Devuelve cadena vacía cuando el valor es nulo (evita null en la UI). */
     private static String textoSeguro(String s) {
         return s == null ? "" : s;
     }

@@ -127,8 +127,8 @@ Al presionar **Compilar** (`ejecutarCompilacion()`):
    - No ejecuta sintaxis.
    - Invalida/limpia el AST.
    - Marca estado: compilación fallida por errores léxicos.
-5. Si el léxico es correcto, ejecuta **análisis sintáctico**.
-6. Muestra resultado en **Sintaxis**.
+5. Entrega al parser el flujo de tokens válidos y ejecuta **análisis sintáctico** incluso si existen diagnósticos léxicos.
+6. Muestra los diagnósticos léxicos y sintácticos recuperados en orden de fuente.
 7. Si la sintaxis es correcta:
    - Toma el AST y lo muestra en **AST**.
    - Limpia errores.
@@ -142,7 +142,7 @@ Al presionar **Compilar** (`ejecutarCompilacion()`):
 - **Léxicos**: los detecta el lexer (ej. símbolo no válido, cadena sin cerrar). Se muestran con código `ERR_LEX_*`, línea/columna y lexema.
 - **Sintácticos**: los detecta el parser (estructura inválida, token inesperado). Se muestran con código (ej. `SIN_01`).
 - La tabla **Errores** concentra los diagnósticos; los paneles Léxico/Sintaxis muestran detalle textual.
-- Si hay error léxico, se bloquea el sintáctico para evitar cascada de errores.
+- Si hay error léxico, se conserva como diagnóstico léxico y el parser continúa con los tokens válidos para detectar errores sintácticos independientes cuando es posible.
 
 ## 14. C?mo compilar y ejecutar en NetBeans
 1. Abrir NetBeans.
@@ -190,6 +190,6 @@ Resultado esperado: léxico correcto, error sintáctico `SIN_01`, AST no disponi
 1. **Qué es HYDRO**: lenguaje para modelar una red hídrica y reglas.
 2. **Arquitectura**: código fuente — lexer — parser — AST — IDE.
 3. **Demostraci?n válida**: escribir/abrir programa, presionar Compilar, mostrar Léxico/Sintaxis/AST.
-4. **Demostraci?n de error léxico**: introducir `@`, compilar y mostrar bloqueo de sintaxis.
+4. **Demostraci?n de error léxico**: introducir `@`, compilar y mostrar el diagnóstico léxico junto con los errores sintácticos recuperables, si existen.
 5. **Demostraci?n de error sintáctico**: quitar `;`, compilar y mostrar `SIN_01` sin AST.
 6. **Cierre**: el IDE reutiliza el compilador existente y separa responsabilidades (UI, controlador, compilador, AST).

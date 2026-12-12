@@ -51,6 +51,6 @@ public class ErrorHYDRO {
      */
     @Override
     public String toString() {
-        return String.format("[ERR_%s] Línea %d, Columna %d: %s (lexema: %s)", codigo, linea, columna, mensaje, lexema);
+        return String.format("[%s] Línea %d, Columna %d: %s (lexema: %s)", codigo, linea, columna, mensaje, lexema);
     }
 }

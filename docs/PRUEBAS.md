@@ -36,13 +36,13 @@
   - AST: generado (Programa con declaraciones y regla).
   - Estado: compilación correcta.
 
-### P3 — Error léxico (bloqueo de sintaxis)
+### P3 — Error léxico con continuidad sintáctica
 - **Entrada:** `HYDRO { ZONA z1; @ FIN; }`
 - **Esperado:**
   - Léxico: 1 error (símbolo no reconocido).
-  - Sintaxis: no ejecutada.
+  - Sintaxis: se ejecuta sobre los tokens válidos cuando es posible; no debe reclasificar el error léxico.
   - AST: no disponible / invalidado.
-  - Estado: compilación fallida por errores léxicos.
+  - Estado: compilación fallida por errores léxicos; el parser continúa con los tokens válidos cuando es posible.
 
 ### P4 — Error sintáctico
 - **Entrada:** `HYDRO { ZONA z1 FIN; }` (falta `;`)
