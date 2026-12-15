@@ -9,6 +9,7 @@ import codigo.ast.DeclZona;
 import codigo.ast.Elemento;
 import codigo.ast.Programa;
 import codigo.ast.Regla;
+import codigo.semantica.TablaSimbolos;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -17,7 +18,8 @@ import java.util.List;
  * Extrae la tabla de símbolos a partir del AST válido de HYDRO.
  * Solo considera declaraciones realmente presentes en el AST y conserva el
  * orden de aparición en el código fuente. No realiza validación semántica ni
- * comprobación de duplicados.
+ * comprobación de duplicados en la extracción básica; para la tabla semántica
+ * validada se usa {@link #extraer(codigo.semantica.TablaSimbolos)}.
  */
 public class ExtractorSimbolos {
 
@@ -33,13 +35,17 @@ public class ExtractorSimbolos {
         private final String categoria;
         /** Tipo declarado cuando aplica (por ejemplo, el tipo de un SENSOR). */
         private final String tipo;
+        /** Ámbito donde se declaró (GLOBAL en HYDRO). */
+        private final String ambito;
+        /** Estado semántico visual (Válido/Duplicado). */
+        private final String estado;
         /** Línea de la declaración (base 0 interna). */
         private final int linea;
         /** Columna de la declaración (base 0 interna). */
         private final int columna;
 
         /**
-         * Crea un símbolo declarado.
+         * Crea un símbolo declarado (compatibilidad con API previa).
          *
          * @param identificador nombre declarado
          * @param categoria categoría de la declaración
@@ -48,9 +54,19 @@ public class ExtractorSimbolos {
          * @param columna columna de la declaración (base 0)
          */
         public Simbolo(String identificador, String categoria, String tipo, int linea, int columna) {
+            this(identificador, categoria, tipo, "GLOBAL", "", linea, columna);
+        }
+
+        /**
+         * Crea un símbolo declarado con información semántica.
+         */
+        public Simbolo(String identificador, String categoria, String tipo, String ambito,
+                       String estado, int linea, int columna) {
             this.identificador = identificador;
             this.categoria = categoria;
             this.tipo = tipo;
+            this.ambito = ambito == null ? "GLOBAL" : ambito;
+            this.estado = estado == null ? "" : estado;
             this.linea = linea;
             this.columna = columna;
         }
@@ -61,6 +77,10 @@ public class ExtractorSimbolos {
         public String getCategoria() { return categoria; }
         /** @return tipo declarado (cadena vacía si no aplica) */
         public String getTipo() { return tipo; }
+        /** @return Ámbito de la declaración */
+        public String getAmbito() { return ambito; }
+        /** @return estado semántico visual */
+        public String getEstado() { return estado; }
         /** @return línea de la declaración (base 0) */
         public int getLinea() { return linea; }
         /** @return columna de la declaración (base 0) */
@@ -85,6 +105,29 @@ public class ExtractorSimbolos {
             if (simbolo != null) {
                 simbolos.add(simbolo);
             }
+        }
+        return Collections.unmodifiableList(simbolos);
+    }
+
+    /**
+     * Convierte una tabla semántica validada a la representación usada por la GUI.
+     * Conserva duplicados visuales y el orden de aparición.
+     */
+    public List<Simbolo> extraer(TablaSimbolos tabla) {
+        if (tabla == null || tabla.getSimbolos() == null) {
+            return Collections.emptyList();
+        }
+        List<Simbolo> simbolos = new ArrayList<Simbolo>();
+        for (codigo.semantica.Simbolo s : tabla.getSimbolos()) {
+            if (s == null) continue;
+            simbolos.add(new Simbolo(
+                    s.getNombre(),
+                    s.getCategoria(),
+                    s.getTipo(),
+                    s.getAmbito(),
+                    s.getEstado(),
+                    s.getLinea(),
+                    s.getColumna()));
         }
         return Collections.unmodifiableList(simbolos);
     }

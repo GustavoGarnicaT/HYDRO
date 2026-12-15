@@ -25,13 +25,16 @@ public class SintaxConDiagnosticos extends Sintax {
         private final List<Integer> terminalesEsperados;
         private final Symbol ultimoTerminalAceptado;
         private final boolean faltaPuntoComa;
+        private final boolean posiblePalabraReservadaMalEscrita;
 
         private ContextoError(Symbol simbolo, List<Integer> terminalesEsperados,
-                Symbol ultimoTerminalAceptado, boolean faltaPuntoComa) {
+                Symbol ultimoTerminalAceptado, boolean faltaPuntoComa,
+                boolean posiblePalabraReservadaMalEscrita) {
             this.simbolo = simbolo;
             this.terminalesEsperados = terminalesEsperados;
             this.ultimoTerminalAceptado = ultimoTerminalAceptado;
             this.faltaPuntoComa = faltaPuntoComa;
+            this.posiblePalabraReservadaMalEscrita = posiblePalabraReservadaMalEscrita;
         }
         public Symbol getSimbolo() { return simbolo; }
         public int getTerminalInesperado() { return simbolo != null ? simbolo.sym : -1; }
@@ -39,6 +42,10 @@ public class SintaxConDiagnosticos extends Sintax {
         /** Último terminal desplazado antes de que CUP iniciara la recuperación. */
         public Symbol getUltimoTerminalAceptado() { return ultimoTerminalAceptado; }
         public boolean isFaltaPuntoComa() { return faltaPuntoComa; }
+        /** La pila estaba en la forma {@code ID ID}, base de {@code ID ID error}. */
+        public boolean isPosiblePalabraReservadaMalEscrita() {
+            return posiblePalabraReservadaMalEscrita;
+        }
     }
 
     public SintaxConDiagnosticos(java_cup.runtime.Scanner scanner) {
@@ -79,7 +86,7 @@ public class SintaxConDiagnosticos extends Sintax {
         Symbol copia = simbolo == null ? null
                 : new Symbol(simbolo.sym, simbolo.left, simbolo.right, simbolo.value);
         errores.add(new ContextoError(copia, calcularTerminalesEsperados(),
-                copiar(ultimoTerminalAceptado()), false));
+                copiar(ultimoTerminalAceptado()), false, pilaConDosIdentificadores()));
         if (errorSintactico == null) {
             String lexema = copia != null && copia.value != null ? copia.value.toString() : "#";
             errorSintactico = new ErrorHYDRO("SIN_01", "Token inesperado \"" + lexema + "\".",
@@ -97,7 +104,7 @@ public class SintaxConDiagnosticos extends Sintax {
             return;
         }
         errores.add(new ContextoError(copiar(simbolo), terminalesEsperadosParaFormaRecuperada(enAccion),
-                copiar(ultimoTerminalAceptado()), false));
+                copiar(ultimoTerminalAceptado()), false, false));
         if (errorSintactico == null) {
             String lexema = simbolo.value == null ? "#" : simbolo.value.toString();
             errorSintactico = new ErrorHYDRO("SIN_01", "Token inesperado \"" + lexema + "\".",
@@ -111,13 +118,47 @@ public class SintaxConDiagnosticos extends Sintax {
             done_parsing();
             return;
         }
+        // La forma recuperada ELEMENTO ::= ID ID error ya publica el diagnóstico
+        // de identificador inesperado. Su "falta ;" sintética resulta engañosa
+        // cuando la causa real es una palabra reservada mal escrita seguida de
+        // otro componente inválido; además, una falta de ';' genuina ya la
+        // informa syntax_error() con la posición correcta.
+        if (esFormaRecuperadaIdIdError()) {
+            return;
+        }
         if (simbolo == null || simbolo.left < 0 || simbolo.right < 0 || simbolo.value == null) return;
         String texto = simbolo.value.toString();
         if (texto.isEmpty()) return;
         Symbol puntoComa = new Symbol(sym.DEL_PUNTO_COMA, simbolo.left,
                 simbolo.right + texto.length(), ";");
         errores.add(new ContextoError(puntoComa,
-                Collections.singletonList(Integer.valueOf(sym.DEL_PUNTO_COMA)), copiar(simbolo), true));
+                Collections.singletonList(Integer.valueOf(sym.DEL_PUNTO_COMA)), copiar(simbolo), true, false));
+    }
+
+    /** Dos símbolos ID consecutivos en la pila anticipan {@code ID ID error}. */
+    private boolean pilaConDosIdentificadores() {
+        if (stack == null || stack.size() < 2) {
+            return false;
+        }
+        Object cima = stack.peek();
+        Object anterior = stack.elementAt(stack.size() - 2);
+        return cima instanceof Symbol && anterior instanceof Symbol
+                && ((Symbol) cima).sym == sym.ID
+                && ((Symbol) anterior).sym == sym.ID;
+    }
+
+    /** Indica si la reducción en curso es {@code ELEMENTO ::= ID ID error}. */
+    private boolean esFormaRecuperadaIdIdError() {
+        if (stack == null || stack.size() < 3) {
+            return false;
+        }
+        Object cima = stack.peek();
+        Object segundo = stack.elementAt(stack.size() - 2);
+        Object primero = stack.elementAt(stack.size() - 3);
+        return cima instanceof Symbol && segundo instanceof Symbol && primero instanceof Symbol
+                && ((Symbol) cima).sym == sym.error
+                && ((Symbol) segundo).sym == sym.ID
+                && ((Symbol) primero).sym == sym.ID;
     }
 
     /**

@@ -405,6 +405,15 @@ public class ControladorCompiladorHydro {
                 || !esFinalDeclaracion(previo.sym)) {
             return null;
         }
+        // En la forma recuperada "ID ID error" (posible palabra reservada mal
+        // escrita) seguida de '{', insertar ';' no corrige nada: la llave inicia
+        // el bloque de la construcción real, por ejemplo REGLAA r { ... }.
+        // Fuera de ese caso se conserva la falta de ';' habitual.
+        java_cup.runtime.Symbol inesperado = contexto.getSimbolo();
+        if (contexto.isPosiblePalabraReservadaMalEscrita() && inesperado != null
+                && inesperado.sym == sym.DEL_LLAVE_ABRE) {
+            return null;
+        }
         String lexemaPrevio = previo.value.toString();
         if (lexemaPrevio.isEmpty()) return null;
         return new ErrorHYDRO("SIN_01", "Falta ';' al final de la declaración.",
@@ -414,7 +423,9 @@ public class ControladorCompiladorHydro {
     private static boolean esFinalDeclaracion(int terminal) {
         return terminal == sym.ID || terminal == sym.TIPO_PRESION || terminal == sym.TIPO_CAUDAL
                 || terminal == sym.TIPO_TURBIDEZ || terminal == sym.TIPO_GAS
-                || terminal == sym.TIPO_ACUSTICO || terminal == sym.TIPO_PIEZOELECTRICO;
+                || terminal == sym.TIPO_ACUSTICO || terminal == sym.TIPO_PIEZOELECTRICO
+                || terminal == sym.CADENA || terminal == sym.NUM_ENTERO
+                || terminal == sym.NUM_REAL || terminal == sym.DEL_PARENTESIS_CIERRA;
     }
 
     /** Unifica el diagnóstico sintáctico visible sin alterar el error de CUP. */
@@ -677,6 +688,31 @@ public class ControladorCompiladorHydro {
     }
 
     /** Devuelve cadena vacía cuando el valor es nulo (evita null en la UI). */
+    /**
+     * Ejecuta el análisis semántico sobre un AST válido.
+     * Solo debe invocarse cuando el análisis léxico/sintáctico fue exitoso
+     * y existe un Programa no nulo.
+     */
+    public codigo.semantica.ResultadoSemantico analizarSemantico(codigo.ast.Programa programa) {
+        return new codigo.semantica.AnalizadorSemantico().analizar(programa);
+    }
+
+    /**
+     * Convierte errores semánticos al formato de diagnóstico de la UI.
+     */
+    public static List<MensajeDiagnostico> aMensajesSemanticos(List<ErrorHYDRO> erroresSemanticos) {
+        List<MensajeDiagnostico> mensajes = new ArrayList<MensajeDiagnostico>();
+        if (erroresSemanticos == null) {
+            return mensajes;
+        }
+        for (ErrorHYDRO e : erroresSemanticos) {
+            if (e != null) {
+                mensajes.add(aMensajeDiagnostico("Sem\u00E1ntico", e));
+            }
+        }
+        return mensajes;
+    }
+
     private static String textoSeguro(String s) {
         return s == null ? "" : s;
     }

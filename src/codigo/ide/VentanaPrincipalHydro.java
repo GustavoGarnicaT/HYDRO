@@ -460,8 +460,8 @@ public class VentanaPrincipalHydro extends JFrame {
         panelSimbolos = new JPanel(tarjetasSimbolos);
         panelSimbolos.setBackground(BG_PANEL);
 
-        modeloSimbolos = crearModeloNoEditable(new Object[]{"N.º", "Identificador", "Categoría", "Tipo", "Línea", "Columna"});
-        tablaSimbolos = crearTabla(modeloSimbolos, new int[]{55, 220, 130, 170, 70, 80}, 0, 4, 5);
+        modeloSimbolos = crearModeloNoEditable(new Object[]{"N.\u00BA", "Identificador", "Categor\u00EDa", "Tipo", "\u00C1mbito", "Estado", "L\u00EDnea", "Columna"});
+        tablaSimbolos = crearTabla(modeloSimbolos, new int[]{55, 200, 110, 120, 90, 100, 70, 70}, 0, 6, 7);
 
         etiquetaSimbolosVacia = crearEtiquetaVacia("Sin símbolos: no hay un AST válido.");
         panelSimbolos.add(envolverConDesplazamiento(tablaSimbolos), "tabla");
@@ -811,22 +811,38 @@ public class VentanaPrincipalHydro extends JFrame {
         if (synResult.isSuccess()) {
             ultimoAst = synResult.getAst();
             refrescarArbolAst();
-            limpiarErrores();
-            List<ExtractorSimbolos.Simbolo> simbolos = extractorSimbolos.extraer(ultimoAst);
+
+            // 3) Análisis semántico: solo si léxico+sintáctico fueron exitosos y hay AST.
+            codigo.semantica.ResultadoSemantico semResult = controlador.analizarSemantico(ultimoAst);
+            List<ExtractorSimbolos.Simbolo> simbolos = extractorSimbolos.extraer(semResult.getTablaSimbolos());
             cargarSimbolos(simbolos, "El programa no contiene declaraciones.");
-            pestanasSalida.setSelectedIndex(3); // AST
-            establecerEstado("Compilación correcta", SUCCESS);
-            etiquetaAnalisis.setText("Compilación correcta | " + lexResult.getTokens().size()
-                    + " tokens | " + simbolos.size() + " símbolos | AST generado");
-            etiquetaAnalisis.setForeground(SUCCESS);
+
+            if (semResult.tieneErrores()) {
+                List<ControladorCompiladorHydro.MensajeDiagnostico> mensajesSem = ControladorCompiladorHydro.aMensajesSemanticos(semResult.getErrores());
+                cargarErrores(mensajesSem);
+                marcarDiagnosticos(mensajesSem);
+                pestanasSalida.setSelectedIndex(2); // Errores
+                establecerEstado("Compilaci\u00F3n fallida: se detectaron errores sem\u00E1nticos", ERROR);
+                etiquetaAnalisis.setText("Compilaci\u00F3n fallida: " + mensajesSem.size() + " error(es) sem\u00E1ntico(s)");
+                etiquetaAnalisis.setForeground(ERROR);
+                salidaSintaxis.setText("An\u00E1lisis sint\u00E1ctico correcto. Se detectaron errores sem\u00E1nticos.");
+                salidaSintaxis.setForeground(ERROR);
+            } else {
+                limpiarErrores();
+                pestanasSalida.setSelectedIndex(3); // AST
+                establecerEstado("Compilaci\u00F3n correcta", SUCCESS);
+                etiquetaAnalisis.setText("Compilaci\u00F3n correcta | " + lexResult.getTokens().size()
+                        + " tokens | " + simbolos.size() + " s\u00EDmbolos | AST generado");
+                etiquetaAnalisis.setForeground(SUCCESS);
+            }
         } else {
-            invalidarAst("la compilación contiene diagnósticos; el AST no es válido.");
-            limpiarSimbolos("Sin símbolos: la compilación falló y el AST no es válido.");
+            invalidarAst("la compilaci\u00F3n contiene diagn\u00F3sticos; el AST no es v\u00E1lido.");
+            limpiarSimbolos("Sin s\u00EDmbolos: la compilaci\u00F3n fall\u00F3 y el AST no es v\u00E1lido.");
             cargarErrores(synResult.getMessages());
             marcarDiagnosticos(synResult.getMessages());
             pestanasSalida.setSelectedIndex(2); // Errores
-            establecerEstado("Compilación fallida: se detectaron errores", ERROR);
-            etiquetaAnalisis.setText("Compilación fallida: " + synResult.getMessages().size() + " diagnóstico(s)");
+            establecerEstado("Compilaci\u00F3n fallida: se detectaron errores", ERROR);
+            etiquetaAnalisis.setText("Compilaci\u00F3n fallida: " + synResult.getMessages().size() + " diagn\u00F3stico(s)");
             etiquetaAnalisis.setForeground(ERROR);
         }
     }
@@ -874,6 +890,8 @@ public class VentanaPrincipalHydro extends JFrame {
                 textoSeguro(simbolo.getIdentificador()),
                 textoSeguro(simbolo.getCategoria()),
                 textoSeguro(simbolo.getTipo()),
+                textoSeguro(simbolo.getAmbito()),
+                textoSeguro(simbolo.getEstado()),
                 simbolo.getLinea() + 1,
                 simbolo.getColumna() + 1
             });
