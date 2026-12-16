@@ -151,7 +151,7 @@ Al presionar **Compilar** (`ejecutarCompilacion()`):
 4. Ejecutar **Clean and Build** (Limpiar y construir).
 5. Ejecutar **Run** (Ejecutar). Clase principal: `codigo.ide.VentanaPrincipalHydro`.
 
-Requisitos: JDK compatible (el proyecto está configurado para JDK 27 en `project.properties`) y NetBeans con soporte Ant/Java.
+Requisitos: JDK 24 o superior (el proyecto está configurado con `javac.source=24` y `javac.target=24` en `project.properties`) y NetBeans con soporte Ant/Java.
 
 ## 15. Ejemplos pr?cticos
 

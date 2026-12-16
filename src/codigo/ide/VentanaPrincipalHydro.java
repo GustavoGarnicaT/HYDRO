@@ -2,6 +2,9 @@ package codigo.ide;
 
 import codigo.ErrorHYDRO;
 import codigo.ast.Programa;
+import codigo.ide.astgrafo.PanelGrafoAst;
+import codigo.ide.derivacion.ArbolDerivacion;
+import codigo.ide.derivacion.PanelDerivacion;
 import com.formdev.flatlaf.FlatDarkLaf;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
@@ -87,7 +90,6 @@ public class VentanaPrincipalHydro extends JFrame {
     private static final Color FG_MAIN = FG_PRIMARY;
 
     private final ControladorCompiladorHydro controlador = new ControladorCompiladorHydro();
-    private final ConstructorArbolAst constructorArbolAst = new ConstructorArbolAst();
     private final ExtractorSimbolos extractorSimbolos = new ExtractorSimbolos();
 
     private org.fife.ui.rsyntaxtextarea.RSyntaxTextArea editor;
@@ -110,7 +112,8 @@ public class VentanaPrincipalHydro extends JFrame {
     private JPanel panelErrores;
     private CardLayout tarjetasErrores;
     private JLabel etiquetaErroresVacia;
-    private JTree arbolAst;
+    private PanelGrafoAst panelGrafoAst;
+    private PanelDerivacion panelDerivacion;
     private JTree arbolExplorador;
     private JTabbedPane pestanasSalida;
 
@@ -140,6 +143,7 @@ public class VentanaPrincipalHydro extends JFrame {
         actualizarTitulo();
         actualizarEstadoCursor();
         limpiarSalidas(false);
+        cargarCatalogoTokens();
         establecerEstado("Listo", FG_SECOND);
     }
 
@@ -193,7 +197,8 @@ public class VentanaPrincipalHydro extends JFrame {
         viewMenu.add(menuItem("Ir a pestaña Símbolos", null, e -> pestanasSalida.setSelectedIndex(1)));
         viewMenu.add(menuItem("Ir a pestaña Errores", null, e -> pestanasSalida.setSelectedIndex(2)));
         viewMenu.add(menuItem("Ir a pestaña AST", null, e -> pestanasSalida.setSelectedIndex(3)));
-        viewMenu.add(menuItem("Ir a pestaña Análisis Sintáctico", null, e -> pestanasSalida.setSelectedIndex(4)));
+        viewMenu.add(menuItem("Ir a pestaña Derivación", null, e -> pestanasSalida.setSelectedIndex(4)));
+        viewMenu.add(menuItem("Ir a pestaña Análisis Sintáctico", null, e -> pestanasSalida.setSelectedIndex(5)));
 
         JMenu helpMenu = new JMenu("Ayuda");
         helpMenu.add(menuItem("Acerca de HYDRO IDE", null, e -> mostrarAcercaDe()));
@@ -397,7 +402,7 @@ public class VentanaPrincipalHydro extends JFrame {
         pestanasSalida.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         pestanasSalida.setBackground(BG_PANEL);
         pestanasSalida.setForeground(FG_SECOND);
-        // Cinco pestañas caben a los anchos mínimos de la ventana sin controles de desplazamiento.
+        // Seis pestañas caben a los anchos mínimos de la ventana sin controles de desplazamiento.
         pestanasSalida.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
 
         salidaSintaxis = crearAreaSalida();
@@ -408,18 +413,14 @@ public class VentanaPrincipalHydro extends JFrame {
         tablaErrores.setDefaultRenderer(Object.class, new RenderizadorErrores(centrarErrores));
         ToolTipManager.sharedInstance().registerComponent(tablaErrores);
 
-        arbolAst = new JTree(new DefaultTreeModel(constructorArbolAst.construirNoDisponible("sin análisis")));
-        arbolAst.setBackground(BG_PANEL);
-        arbolAst.setForeground(FG_PRIMARY);
-        arbolAst.setRootVisible(true);
-        arbolAst.setShowsRootHandles(true);
-        arbolAst.setRowHeight(24);
-        arbolAst.setCellRenderer(new RenderizadorArbol());
+        panelGrafoAst = new PanelGrafoAst();
+        panelDerivacion = new PanelDerivacion();
 
         pestanasSalida.addTab("Tokens", crearPanelTokens());
         pestanasSalida.addTab("Símbolos", crearPanelSimbolos());
         pestanasSalida.addTab("Errores", crearPanelErrores());
-        pestanasSalida.addTab("AST", envolverConDesplazamiento(arbolAst));
+        pestanasSalida.addTab("AST", panelGrafoAst);
+        pestanasSalida.addTab("Derivación", panelDerivacion);
         pestanasSalida.addTab("Análisis Sintáctico", envolverSalida(salidaSintaxis));
 
         return pestanasSalida;
@@ -438,35 +439,42 @@ public class VentanaPrincipalHydro extends JFrame {
         return panelErrores;
     }
 
-    /** Crea la pestaña de tokens con su estado vacío. */
+    /** Crea la pestaña de catálogo de tokens declarados (catálogo estático de Tokens.java). */
     private JPanel crearPanelTokens() {
         tarjetasTokens = new CardLayout();
         panelTokens = new JPanel(tarjetasTokens);
         panelTokens.setBackground(BG_PANEL);
 
-        //modeloTokens = crearModeloNoEditable(new Object[]{"N.º", "Lexema", "Tipo de token", "Línea", "Columna"});
-        //tablaTokens = crearTabla(modeloTokens, new int[]{55, 240, 210, 70, 80}, 0, 3, 4);
+        modeloTokens = crearModeloNoEditable(new Object[]{"N.º", "Token", "Patrón léxico", "Ejemplo de lexema", "Acción léxica"});
+        tablaTokens = crearTabla(modeloTokens, new int[]{55, 170, 260, 170, 420}, 0);
 
-        modeloTokens = crearModeloNoEditable(new Object[]{"N.º", "Lexema", "Tipo de token", "Acción léxica", "Línea", "Columna"});
-        tablaTokens = crearTabla(modeloTokens, new int[]{55, 200, 170, 220, 70, 70}, 0, 4, 5);
-        
-        etiquetaTokensVacia = crearEtiquetaVacia("Sin tokens: ejecute Compilar para analizar el código.");
-        panelTokens.add(envolverConDesplazamiento(tablaTokens), "tabla");
+        JLabel nota = new JLabel("Catálogo estático de Tokens.java (48 constantes). Espacios en blanco [ \\t\\r\\n]+ se ignoran; EOF marca fin de entrada (no son constantes de Tokens.java).");
+        nota.setForeground(FG_SECOND);
+        nota.setFont(new Font("Segoe UI", Font.PLAIN, 11));
+        nota.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+
+        JPanel tablaConNota = new JPanel(new BorderLayout());
+        tablaConNota.setBackground(BG_PANEL);
+        tablaConNota.add(envolverConDesplazamiento(tablaTokens), BorderLayout.CENTER);
+        tablaConNota.add(nota, BorderLayout.SOUTH);
+
+        etiquetaTokensVacia = crearEtiquetaVacia("No se pudo cargar el catálogo de tokens.");
+        panelTokens.add(tablaConNota, "tabla");
         panelTokens.add(crearPanelVacio(etiquetaTokensVacia), "vacio");
         tarjetasTokens.show(panelTokens, "vacio");
         return panelTokens;
     }
 
-    /** Crea la pestaña de símbolos con su estado vacío. */
+    /** Crea la pestaña de lexemas reconocidos del código fuente (registro léxico completo). */
     private JPanel crearPanelSimbolos() {
         tarjetasSimbolos = new CardLayout();
         panelSimbolos = new JPanel(tarjetasSimbolos);
         panelSimbolos.setBackground(BG_PANEL);
 
-        modeloSimbolos = crearModeloNoEditable(new Object[]{"N.\u00BA", "Identificador", "Categor\u00EDa", "Tipo", "\u00C1mbito", "Estado", "L\u00EDnea", "Columna"});
-        tablaSimbolos = crearTabla(modeloSimbolos, new int[]{55, 200, 110, 120, 90, 100, 70, 70}, 0, 6, 7);
+        modeloSimbolos = crearModeloNoEditable(new Object[]{"N.\u00BA", "Lexema", "Token", "Categor\u00EDa", "L\u00EDnea", "Columna"});
+        tablaSimbolos = crearTabla(modeloSimbolos, new int[]{55, 220, 170, 170, 70, 70}, 0, 4, 5);
 
-        etiquetaSimbolosVacia = crearEtiquetaVacia("Sin símbolos: no hay un AST válido.");
+        etiquetaSimbolosVacia = crearEtiquetaVacia("Sin lexemas: ejecute Compilar para analizar el código.");
         panelSimbolos.add(envolverConDesplazamiento(tablaSimbolos), "tabla");
         panelSimbolos.add(crearPanelVacio(etiquetaSimbolosVacia), "vacio");
         tarjetasSimbolos.show(panelSimbolos, "vacio");
@@ -618,17 +626,6 @@ public class VentanaPrincipalHydro extends JFrame {
                 setForeground(FG_PRIMARY);
             }
             return this;
-        }
-    }
-
-    /** Renderizador del AST coherente con la paleta del IDE. */
-    private static class RenderizadorArbol extends DefaultTreeCellRenderer {
-        RenderizadorArbol() {
-            setBackgroundNonSelectionColor(BG_PANEL);
-            setBackgroundSelectionColor(SELECTION);
-            setTextNonSelectionColor(FG_PRIMARY);
-            setTextSelectionColor(Color.WHITE);
-            setBorderSelectionColor(null);
         }
     }
 
@@ -797,16 +794,25 @@ public class VentanaPrincipalHydro extends JFrame {
         String source = editor.getText();
 
         // Se limpian los resultados anteriores al iniciar una nueva compilación.
-        limpiarSalidas(false);
+        limpiarErrores();
+        limpiarMarcadoresDiagnostico();
+        salidaSintaxis.setText("");
+        salidaSintaxis.setForeground(FG_MAIN);
+        limpiarSimbolos("Sin lexemas: ejecute Compilar para analizar el código.");
+        invalidarAst("sin análisis");
+        invalidarDerivacion("Analizando derivación...");
         establecerEstado("Compilando...", ACCENT);
         etiquetaAnalisis.setText("Analizando código...");
         etiquetaAnalisis.setForeground(ACCENT);
 
-        // 1) Análisis léxico (siempre primero)
-        ControladorCompiladorHydro.ResultadoLexico lexResult = controlador.analizarLexico(source);
-        cargarTokens(lexResult.getTokens());
+        // 1) Catálogo estático de tokens declarados (independiente del código fuente)
+        cargarCatalogoTokens();
 
-        // 2) Análisis sintáctico con el flujo válido filtrado. Los errores
+        // 2) Análisis léxico (siempre primero sobre el código fuente)
+        ControladorCompiladorHydro.ResultadoLexico lexResult = controlador.analizarLexico(source);
+        cargarLexemasFuente(lexResult.getTokens(), "No se reconocieron lexemas en el código fuente.");
+
+        // 3) Análisis sintáctico con el flujo válido filtrado. Los errores
         // léxicos conservan su clasificación y no bloquean la recuperación CUP.
         ControladorCompiladorHydro.ResultadoSintactico synResult = controlador.analizarSintactico(source, lexResult);
         showResultadoSintactico(synResult);
@@ -814,11 +820,17 @@ public class VentanaPrincipalHydro extends JFrame {
         if (synResult.isSuccess()) {
             ultimoAst = synResult.getAst();
             refrescarArbolAst();
+            ArbolDerivacion derivacion = synResult.getDerivacion();
+            if (derivacion != null && derivacion.esExitosa()) {
+                refrescarArbolDerivacion(derivacion);
+            } else {
+                invalidarDerivacionError("Derivación no disponible: no se pudo generar una derivación válida.");
+            }
 
-            // 3) Análisis semántico: solo si léxico+sintáctico fueron exitosos y hay AST.
+            // 4) Análisis semántico: solo si léxico+sintáctico fueron exitosos y hay AST.
+            // La tabla de símbolos semánticos sigue existiendo internamente (no se elimina).
             codigo.semantica.ResultadoSemantico semResult = controlador.analizarSemantico(ultimoAst);
-            List<ExtractorSimbolos.Simbolo> simbolos = extractorSimbolos.extraer(semResult.getTablaSimbolos());
-            cargarSimbolos(simbolos, "El programa no contiene declaraciones.");
+            List<ExtractorSimbolos.Simbolo> simbolosSemanticos = extractorSimbolos.extraer(semResult.getTablaSimbolos());
 
             if (semResult.tieneErrores()) {
                 List<ControladorCompiladorHydro.MensajeDiagnostico> mensajesSem = ControladorCompiladorHydro.aMensajesSemanticos(semResult.getErrores());
@@ -834,13 +846,17 @@ public class VentanaPrincipalHydro extends JFrame {
                 limpiarErrores();
                 pestanasSalida.setSelectedIndex(3); // AST
                 establecerEstado("Compilaci\u00F3n correcta", SUCCESS);
-                etiquetaAnalisis.setText("Compilaci\u00F3n correcta | " + lexResult.getTokens().size()
-                        + " tokens | " + simbolos.size() + " s\u00EDmbolos | AST generado");
+                                etiquetaAnalisis.setText("Compilación correcta | " + lexResult.getTokens().size()
+                        + " lexemas | " + simbolosSemanticos.size() + " símbolos semánticos | " + CatalogoTokensHydro.totalDeclarados() + " tokens en catálogo | AST generado");
                 etiquetaAnalisis.setForeground(SUCCESS);
             }
         } else {
-            invalidarAst("la compilaci\u00F3n contiene diagn\u00F3sticos; el AST no es v\u00E1lido.");
-            limpiarSimbolos("Sin s\u00EDmbolos: la compilaci\u00F3n fall\u00F3 y el AST no es v\u00E1lido.");
+                        invalidarAst("la compilación contiene diagnósticos; el AST no es válido.");
+            String motivoDerivacion = (lexResult != null && lexResult.hasErrors())
+                    ? "Derivación no disponible: la compilación contiene errores léxicos."
+                    : "Derivación no disponible: la compilación contiene errores sintácticos.";
+            invalidarDerivacionError(motivoDerivacion);
+            // Se conserva la tabla de lexemas reconocidos (léxico real). Los símbolos semánticos no se muestran en esta pestaña.
             cargarErrores(synResult.getMessages());
             marcarDiagnosticos(synResult.getMessages());
             pestanasSalida.setSelectedIndex(2); // Errores
@@ -850,58 +866,94 @@ public class VentanaPrincipalHydro extends JFrame {
         }
     }
 
-    /** Carga los tokens válidos en la tabla de tokens. */
-    private void cargarTokens(List<ControladorCompiladorHydro.TokenAnalizado> tokens) {
+    /** Carga el catálogo estático de tokens declarados en Tokens.java (48 constantes). */
+    private void cargarCatalogoTokens() {
         if (modeloTokens == null) {
             return;
         }
         modeloTokens.setRowCount(0);
-        if (tokens == null || tokens.isEmpty()) {
-            mostrarTokensVacios("No se reconocieron tokens en el código fuente.");
+        List<CatalogoTokensHydro.Entrada> entradas = CatalogoTokensHydro.obtenerEntradas();
+        if (entradas == null || entradas.isEmpty()) {
+            mostrarTokensVacios("No se pudo cargar el catálogo de tokens.");
             return;
         }
-        int numero = 1;
-        for (ControladorCompiladorHydro.TokenAnalizado token : tokens) {
+        for (CatalogoTokensHydro.Entrada e : entradas) {
             modeloTokens.addRow(new Object[]{
-                numero++,
-                textoSeguro(token.getLexema()),
-                textoSeguro(token.getTipo()),
-                textoSeguro(ControladorCompiladorHydro.descripcionAccionLexica(token.getToken())),
-                token.getLinea() + 1,
-                token.getColumna() + 1
+                e.getNumero(),
+                textoSeguro(e.getToken()),
+                textoSeguro(e.getPatron()),
+                textoSeguro(e.getEjemplo()),
+                textoSeguro(e.getAccion())
             });
-            
         }
         mostrarTokens();
     }
 
     /**
-     * Carga la tabla de símbolos desde el AST válido.
-     * Si la lista está vacía se muestra un estado informativo en lugar de filas inventadas.
+     * Carga la tabla completa de lexemas reconocidos del código fuente.
+     * Incluye todos los tokens reconocidos por el analizador léxico, en orden de aparición.
+     * Los lexemas inválidos no se fabrican como tokens válidos; se reportan en la pestaña de errores.
      */
-    private void cargarSimbolos(List<ExtractorSimbolos.Simbolo> simbolos, String motivoVacio) {
+    private void cargarLexemasFuente(List<ControladorCompiladorHydro.TokenAnalizado> tokens, String motivoVacio) {
         if (modeloSimbolos == null) {
             return;
         }
         modeloSimbolos.setRowCount(0);
-        if (simbolos == null || simbolos.isEmpty()) {
-            mostrarSimbolosVacios(motivoVacio != null ? motivoVacio : "Sin símbolos declarados.");
+        if (tokens == null || tokens.isEmpty()) {
+            mostrarSimbolosVacios(motivoVacio != null ? motivoVacio : "No se reconocieron lexemas en el código fuente.");
             return;
         }
         int numero = 1;
-        for (ExtractorSimbolos.Simbolo simbolo : simbolos) {
+        for (ControladorCompiladorHydro.TokenAnalizado token : tokens) {
             modeloSimbolos.addRow(new Object[]{
                 numero++,
-                textoSeguro(simbolo.getIdentificador()),
-                textoSeguro(simbolo.getCategoria()),
-                textoSeguro(simbolo.getTipo()),
-                textoSeguro(simbolo.getAmbito()),
-                textoSeguro(simbolo.getEstado()),
-                simbolo.getLinea() + 1,
-                simbolo.getColumna() + 1
+                textoSeguro(token.getLexema()),
+                textoSeguro(token.getTipo()),
+                textoSeguro(categoriaLexica(token.getToken())),
+                token.getLinea() + 1,
+                token.getColumna() + 1
             });
         }
         mostrarSimbolos();
+    }
+
+    /** Devuelve la categoría léxica visible para un token reconocido. */
+    private String categoriaLexica(codigo.Tokens token) {
+        if (token == null) return "";
+        switch (token) {
+            case KW_HYDRO: case KW_ZONA: case KW_TUBERIA: case KW_NODO: case KW_SENSOR:
+            case KW_VALVULA: case KW_COMPUERTA: case KW_REGLA: case KW_CUANDO: case KW_ENTONCES:
+            case KW_ALERTA: case KW_INCIDENTE: case KW_ACTIVAR: case KW_DESACTIVAR:
+            case KW_REPORTE: case KW_FIN:
+                return "Palabra reservada";
+            case TIPO_PRESION: case TIPO_CAUDAL: case TIPO_TURBIDEZ: case TIPO_GAS:
+            case TIPO_ACUSTICO: case TIPO_PIEZOELECTRICO:
+                return "Tipo de sensor";
+            case ID:
+                return "Identificador";
+            case NUM_ENTERO:
+                return "Literal numérico entero";
+            case NUM_REAL:
+                return "Literal numérico real";
+            case CADENA:
+                return "Literal de cadena";
+            case OP_SUMA: case OP_RESTA: case OP_MULTIPLICACION: case OP_DIVISION:
+                return "Operador aritmético";
+            case OP_ASIGNACION:
+                return "Operador de asignación";
+            case OP_MAYOR: case OP_MENOR: case OP_MAYOR_IGUAL: case OP_MENOR_IGUAL:
+            case OP_IGUAL: case OP_DIFERENTE:
+                return "Operador relacional";
+            case OP_LOGICO_Y: case OP_LOGICO_O: case OP_LOGICO_NO:
+                return "Operador lógico";
+            case DEL_LLAVE_ABRE: case DEL_LLAVE_CIERRA: case DEL_PARENTESIS_ABRE:
+            case DEL_PARENTESIS_CIERRA: case DEL_PUNTO_COMA: case DEL_DOS_PUNTOS: case DEL_COMA:
+                return "Delimitador";
+            case ERROR:
+                return "Error léxico";
+            default:
+                return token.name();
+        }
     }
 
     /** Muestra en pantalla el resultado del análisis sintáctico. */
@@ -921,9 +973,10 @@ public class VentanaPrincipalHydro extends JFrame {
         salidaSintaxis.setForeground(FG_MAIN);
         limpiarMarcadoresDiagnostico();
         limpiarErrores();
-        limpiarTokens();
-        limpiarSimbolos("Sin símbolos: no hay un AST válido.");
+        cargarCatalogoTokens();
+        limpiarSimbolos("Sin lexemas: ejecute Compilar para analizar el código.");
         invalidarAst("sin análisis");
+        invalidarDerivacion("Sin derivación: ejecute Compilar para analizar el código.");
         if (notify) {
             establecerEstado("Salidas limpiadas", FG_SECOND);
             etiquetaAnalisis.setText("Sin análisis");
@@ -931,22 +984,22 @@ public class VentanaPrincipalHydro extends JFrame {
         }
     }
 
-    /** Limpia la tabla de tokens y muestra su estado vacío. */
+    /** Limpia la vista del catálogo de tokens. */
     private void limpiarTokens() {
         if (modeloTokens == null) {
             return;
         }
         modeloTokens.setRowCount(0);
-        mostrarTokensVacios("Sin tokens: ejecute Compilar para analizar el código.");
+        mostrarTokensVacios("Catálogo de tokens no cargado.");
     }
 
-    /** Limpia la tabla de símbolos y muestra el motivo indicado. */
+    /** Limpia la tabla de lexemas del código fuente y muestra el motivo indicado. */
     private void limpiarSimbolos(String motivo) {
         if (modeloSimbolos == null) {
             return;
         }
         modeloSimbolos.setRowCount(0);
-        mostrarSimbolosVacios(motivo != null ? motivo : "Sin símbolos: no hay un AST válido.");
+        mostrarSimbolosVacios(motivo != null ? motivo : "Sin lexemas: ejecute Compilar para analizar el código.");
     }
 
     /** Muestra el estado vacío de la tabla de tokens. */
@@ -966,7 +1019,7 @@ public class VentanaPrincipalHydro extends JFrame {
         }
     }
 
-    /** Muestra el estado vacío de la tabla de símbolos. */
+    /** Muestra el estado vacío de la tabla de lexemas. */
     private void mostrarSimbolosVacios(String motivo) {
         if (etiquetaSimbolosVacia != null) {
             etiquetaSimbolosVacia.setText(motivo);
@@ -976,7 +1029,7 @@ public class VentanaPrincipalHydro extends JFrame {
         }
     }
 
-    /** Muestra la tabla de símbolos cuando contiene filas. */
+    /** Muestra la tabla de lexemas cuando contiene filas. */
     private void mostrarSimbolos() {
         if (tarjetasSimbolos != null && panelSimbolos != null) {
             tarjetasSimbolos.show(panelSimbolos, "tabla");
@@ -992,7 +1045,16 @@ public class VentanaPrincipalHydro extends JFrame {
         if (modeloTokens == null || modeloSimbolos == null) {
             return;
         }
-        limpiarSalidas(false);
+        // El catálogo de tokens declarados es estático: se conserva.
+        // Se limpian resultados dependientes del código fuente.
+        salidaSintaxis.setText("");
+        salidaSintaxis.setForeground(FG_MAIN);
+        limpiarMarcadoresDiagnostico();
+        limpiarErrores();
+        limpiarSimbolos("Sin lexemas: ejecute Compilar para analizar el código.");
+        invalidarAst("sin análisis");
+        invalidarDerivacion("Sin derivación: ejecute Compilar para analizar el código.");
+        cargarCatalogoTokens();
         if (etiquetaAnalisis != null) {
             etiquetaAnalisis.setText("Sin análisis");
             etiquetaAnalisis.setForeground(FG_SECOND);
@@ -1002,29 +1064,40 @@ public class VentanaPrincipalHydro extends JFrame {
     /** Invalida el AST actual y muestra un mensaje explicativo en la pestaña AST. */
     private void invalidarAst(String reason) {
         ultimoAst = null;
-        DefaultMutableTreeNode root = constructorArbolAst.construirNoDisponible(reason);
-        arbolAst.setModel(new DefaultTreeModel(root));
-    }
-
-    /** Refresca el árbol AST según el Último resultado válido. */
-    private void refrescarArbolAst() {
-        DefaultMutableTreeNode root = constructorArbolAst.construir(ultimoAst);
-        arbolAst.setModel(new DefaultTreeModel(root));
-        expandirTodoArbol(arbolAst);
-    }
-
-    /** Expande todos los nodos de un árbol Swing. */
-    private void expandirTodoArbol(JTree tree) {
-        for (int i = 0; i < tree.getRowCount(); i++) {
-            tree.expandRow(i);
+        if (panelGrafoAst != null) {
+            panelGrafoAst.mostrarNoDisponible(reason);
         }
-        // expandir nuevamente por si crecen filas
-        int rows = tree.getRowCount();
-        int i = 0;
-        while (i < rows) {
-            tree.expandRow(i);
-            i++;
-            rows = tree.getRowCount();
+    }
+
+    /** Refresca el grafo interactivo del AST según el último resultado válido. */
+    private void refrescarArbolAst() {
+        if (panelGrafoAst != null) {
+            panelGrafoAst.mostrarPrograma(ultimoAst);
+        }
+    }
+
+    /** Invalida la vista del árbol de derivación cuando no hay compilación vigente. */
+    private void invalidarDerivacion(String motivo) {
+        if (panelDerivacion != null) {
+            panelDerivacion.mostrarNoDisponible(motivo, false);
+        }
+    }
+
+    /** Invalida la vista del árbol de derivación por error de compilación. */
+    private void invalidarDerivacionError(String motivo) {
+        if (panelDerivacion != null) {
+            panelDerivacion.mostrarNoDisponible(motivo, true);
+        }
+    }
+
+    /** Refresca el árbol de derivación real capturado desde CUP (independiente del AST). */
+    private void refrescarArbolDerivacion(ArbolDerivacion derivacion) {
+        if (panelDerivacion != null) {
+            if (derivacion == null || !derivacion.esExitosa()) {
+                panelDerivacion.mostrarNoDisponible("Derivación no disponible.", true);
+            } else {
+                panelDerivacion.mostrarArbol(derivacion);
+            }
         }
     }
 

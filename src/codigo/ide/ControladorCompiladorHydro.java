@@ -6,6 +6,8 @@ import codigo.SintaxConDiagnosticos;
 import codigo.Tokens;
 import codigo.sym;
 import codigo.ast.Programa;
+import codigo.ide.derivacion.ArbolDerivacion;
+import codigo.ide.derivacion.ParserDerivacionHydro;
 import java.io.Reader;
 import java.io.StringReader;
 import java.lang.reflect.Constructor;
@@ -156,12 +158,22 @@ public class ControladorCompiladorHydro {
         private final List<ErrorHYDRO> errors;
         private final Programa ast;
         private final List<MensajeDiagnostico> messages;
+        private final ArbolDerivacion derivacion;
 
         /**
          * Crea el resultado del análisis sintáctico.
          */
         public ResultadoSintactico(boolean success, boolean blockedByLexicalErrors, String message,
                 ErrorHYDRO error, List<ErrorHYDRO> errors, Programa ast, List<MensajeDiagnostico> messages) {
+            this(success, blockedByLexicalErrors, message, error, errors, ast, messages, null);
+        }
+
+        /**
+         * Crea el resultado del análisis sintáctico incluyendo el árbol de derivación.
+         */
+        public ResultadoSintactico(boolean success, boolean blockedByLexicalErrors, String message,
+                ErrorHYDRO error, List<ErrorHYDRO> errors, Programa ast, List<MensajeDiagnostico> messages,
+                ArbolDerivacion derivacion) {
             this.success = success;
             this.blockedByLexicalErrors = blockedByLexicalErrors;
             this.message = message;
@@ -169,6 +181,7 @@ public class ControladorCompiladorHydro {
             this.errors = errors;
             this.ast = ast;
             this.messages = messages;
+            this.derivacion = derivacion;
         }
 
         /** @return {@code true} si el análisis sintáctico fue correcto */
@@ -185,6 +198,8 @@ public class ControladorCompiladorHydro {
         public Programa getAst() { return ast; }
         /** @return mensajes adaptados para la UI */
         public List<MensajeDiagnostico> getMessages() { return messages; }
+        /** @return árbol de derivación real capturado desde CUP */
+        public ArbolDerivacion getDerivacion() { return derivacion; }
     }
 
     /**
@@ -319,7 +334,7 @@ public class ControladorCompiladorHydro {
                 ? lexicalResult.getErrors() : Collections.<ErrorHYDRO>emptyList();
         List<TokenAnalizado> tokens = lexicalResult != null
                 ? lexicalResult.getTokens() : Collections.<TokenAnalizado>emptyList();
-        SintaxConDiagnosticos s = new SintaxConDiagnosticos(
+        ParserDerivacionHydro s = new ParserDerivacionHydro(
                 new ScannerTokensHydro(tokens, source, erroresLexicos), erroresLexicos);
         Exception fallo = null;
         try {
@@ -354,9 +369,10 @@ public class ControladorCompiladorHydro {
         boolean exito = errores.isEmpty() && s.programaAST != null;
         String mensaje = exito ? "Análisis sintáctico realizado correctamente."
                 : construirTextoDiagnosticos(todos);
+        ArbolDerivacion derivacion = s.getArbolDerivacion(erroresLexicos != null && !erroresLexicos.isEmpty());
         return new ResultadoSintactico(exito, false, mensaje, primeroSintactico,
                 Collections.unmodifiableList(errores), exito ? s.programaAST : null,
-                Collections.unmodifiableList(mensajes));
+                Collections.unmodifiableList(mensajes), derivacion);
     }
 
     /** Conserva SIN_01 y su posición, añadiendo una ayuda solo con evidencia CUP. */

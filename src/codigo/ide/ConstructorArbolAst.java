@@ -11,8 +11,9 @@ import java.util.List;
 public class ConstructorArbolAst {
 
     /**
-     * Crea la raíz del árbol para un programa válido.
-     * Si el programa es nulo o no tiene elementos, devuelve un nodo informativo.
+     * Crea la raíz del árbol AST (Árbol de Sintaxis Abstracta) para un programa válido.
+     * Este árbol representa la estructura semántico-sintáctica construida por el parser,
+     * no una derivación gramatical paso a paso.
      *
      * @param programa AST raíz generado por el parser
      * @return nodo raíz para un {@code JTree}
@@ -21,15 +22,17 @@ public class ConstructorArbolAst {
         if (programa == null) {
             return new DefaultMutableTreeNode("AST no disponible: no se ha generado un árbol válido.");
         }
-        DefaultMutableTreeNode root = new DefaultMutableTreeNode("Programa HYDRO");
+        DefaultMutableTreeNode root = new DefaultMutableTreeNode("AST (Árbol de Sintaxis Abstracta) - Programa HYDRO");
         List<Elemento> elementos = programa.getElementos();
         if (elementos == null || elementos.isEmpty()) {
             root.add(new DefaultMutableTreeNode("(sin elementos)"));
             return root;
         }
+        DefaultMutableTreeNode decls = new DefaultMutableTreeNode("Declaraciones y reglas (" + elementos.size() + ")");
         for (Elemento e : elementos) {
-            root.add(construirElemento(e));
+            decls.add(construirElemento(e));
         }
+        root.add(decls);
         return root;
     }
 
@@ -43,7 +46,9 @@ public class ConstructorArbolAst {
         String msg = (reason == null || reason.trim().isEmpty())
                 ? "AST no disponible."
                 : "AST no disponible: " + reason;
-        return new DefaultMutableTreeNode(msg);
+        DefaultMutableTreeNode root = new DefaultMutableTreeNode("AST (Árbol de Sintaxis Abstracta)");
+        root.add(new DefaultMutableTreeNode(msg));
+        return root;
     }
 
     /**
@@ -54,23 +59,28 @@ public class ConstructorArbolAst {
             return new DefaultMutableTreeNode("(elemento nulo)");
         }
         if (e instanceof DeclZona) {
-            return new DefaultMutableTreeNode("Declaración Zona: " + ((DeclZona) e).getNombre() + formatearPosicion(e));
+            DeclZona d = (DeclZona) e;
+            return new DefaultMutableTreeNode("Declaración de Zona | nombre: " + d.getNombre() + formatearPosicion(e));
         }
         if (e instanceof DeclTuberia) {
-            return new DefaultMutableTreeNode("Declaración Tubería: " + ((DeclTuberia) e).getNombre() + formatearPosicion(e));
+            DeclTuberia d = (DeclTuberia) e;
+            return new DefaultMutableTreeNode("Declaración de Tubería | nombre: " + d.getNombre() + formatearPosicion(e));
         }
         if (e instanceof DeclNodo) {
-            return new DefaultMutableTreeNode("Declaración Nodo: " + ((DeclNodo) e).getNombre() + formatearPosicion(e));
+            DeclNodo d = (DeclNodo) e;
+            return new DefaultMutableTreeNode("Declaración de Nodo | nombre: " + d.getNombre() + formatearPosicion(e));
         }
         if (e instanceof DeclValvula) {
-            return new DefaultMutableTreeNode("Declaración Válvula: " + ((DeclValvula) e).getNombre() + formatearPosicion(e));
+            DeclValvula d = (DeclValvula) e;
+            return new DefaultMutableTreeNode("Declaración de Válvula | nombre: " + d.getNombre() + formatearPosicion(e));
         }
         if (e instanceof DeclCompuerta) {
-            return new DefaultMutableTreeNode("Declaración Compuerta: " + ((DeclCompuerta) e).getNombre() + formatearPosicion(e));
+            DeclCompuerta d = (DeclCompuerta) e;
+            return new DefaultMutableTreeNode("Declaración de Compuerta | nombre: " + d.getNombre() + formatearPosicion(e));
         }
         if (e instanceof DeclSensor) {
             DeclSensor s = (DeclSensor) e;
-            return new DefaultMutableTreeNode("Declaración Sensor: " + s.getNombre() + " : " + s.getTipoSensor() + formatearPosicion(e));
+            return new DefaultMutableTreeNode("Declaración de Sensor | nombre: " + s.getNombre() + " | tipo: " + s.getTipoSensor() + formatearPosicion(e));
         }
         if (e instanceof Regla) {
             return construirRegla((Regla) e);
@@ -82,8 +92,8 @@ public class ConstructorArbolAst {
      * Construye el nodo visual de una regla, incluyendo su condición y acciones.
      */
     private DefaultMutableTreeNode construirRegla(Regla regla) {
-        DefaultMutableTreeNode node = new DefaultMutableTreeNode("Regla: " + regla.getNombre() + formatearPosicion(regla));
-        DefaultMutableTreeNode condNode = new DefaultMutableTreeNode("Condición");
+        DefaultMutableTreeNode node = new DefaultMutableTreeNode("Regla | nombre: " + regla.getNombre() + formatearPosicion(regla));
+        DefaultMutableTreeNode condNode = new DefaultMutableTreeNode("Condición (CUANDO)");
         if (regla.getCondicion() != null) {
             condNode.add(construirCondicion(regla.getCondicion()));
         } else {
@@ -91,7 +101,7 @@ public class ConstructorArbolAst {
         }
         node.add(condNode);
 
-        DefaultMutableTreeNode actsNode = new DefaultMutableTreeNode("Acciones");
+        DefaultMutableTreeNode actsNode = new DefaultMutableTreeNode("Acciones (ENTONCES)");
         List<Accion> acciones = regla.getAcciones();
         if (acciones == null || acciones.isEmpty()) {
             actsNode.add(new DefaultMutableTreeNode("(sin acciones)"));
@@ -113,20 +123,20 @@ public class ConstructorArbolAst {
         }
         if (c instanceof CondBinaria) {
             CondBinaria cb = (CondBinaria) c;
-            DefaultMutableTreeNode node = new DefaultMutableTreeNode("Lógica: " + cb.getOperador() + formatearPosicion(c));
+            DefaultMutableTreeNode node = new DefaultMutableTreeNode("Operación lógica | operador: " + cb.getOperador() + formatearPosicion(c));
             node.add(construirCondicion(cb.getIzquierda()));
             node.add(construirCondicion(cb.getDerecha()));
             return node;
         }
         if (c instanceof CondNo) {
             CondNo cn = (CondNo) c;
-            DefaultMutableTreeNode node = new DefaultMutableTreeNode("NO" + formatearPosicion(c));
+            DefaultMutableTreeNode node = new DefaultMutableTreeNode("Operación lógica | operador: NO" + formatearPosicion(c));
             node.add(construirCondicion(cn.getCondicion()));
             return node;
         }
         if (c instanceof CondRel) {
             CondRel cr = (CondRel) c;
-            DefaultMutableTreeNode node = new DefaultMutableTreeNode("Relacional: " + cr.getOperador() + formatearPosicion(c));
+            DefaultMutableTreeNode node = new DefaultMutableTreeNode("Comparación relacional | operador: " + cr.getOperador() + formatearPosicion(c));
             node.add(construirExpresion(cr.getIzquierda()));
             node.add(construirExpresion(cr.getDerecha()));
             return node;
@@ -143,19 +153,19 @@ public class ConstructorArbolAst {
         }
         if (e instanceof ExpBinaria) {
             ExpBinaria eb = (ExpBinaria) e;
-            DefaultMutableTreeNode node = new DefaultMutableTreeNode("Aritmética: " + eb.getOperador() + formatearPosicion(e));
+            DefaultMutableTreeNode node = new DefaultMutableTreeNode("Expresión aritmética | operador: " + eb.getOperador() + formatearPosicion(e));
             node.add(construirExpresion(eb.getIzquierda()));
             node.add(construirExpresion(eb.getDerecha()));
             return node;
         }
         if (e instanceof ExpId) {
-            return new DefaultMutableTreeNode("ID: " + ((ExpId) e).getNombre() + formatearPosicion(e));
+            return new DefaultMutableTreeNode("Identificador | nombre: " + ((ExpId) e).getNombre() + formatearPosicion(e));
         }
         if (e instanceof ExpEntero) {
-            return new DefaultMutableTreeNode("Entero: " + ((ExpEntero) e).getValor() + formatearPosicion(e));
+            return new DefaultMutableTreeNode("Literal entero | valor: " + ((ExpEntero) e).getValor() + formatearPosicion(e));
         }
         if (e instanceof ExpReal) {
-            return new DefaultMutableTreeNode("Real: " + ((ExpReal) e).getValor() + formatearPosicion(e));
+            return new DefaultMutableTreeNode("Literal real | valor: " + ((ExpReal) e).getValor() + formatearPosicion(e));
         }
         return new DefaultMutableTreeNode("Expresión: " + e.getClass().getSimpleName() + formatearPosicion(e));
     }
@@ -168,23 +178,23 @@ public class ConstructorArbolAst {
             return new DefaultMutableTreeNode("(acción nula)");
         }
         if (a instanceof AccionAlerta) {
-            return new DefaultMutableTreeNode("ALERTA: " + ((AccionAlerta) a).getMensaje() + formatearPosicion(a));
+            return new DefaultMutableTreeNode("Acción ALERTA | mensaje: " + ((AccionAlerta) a).getMensaje() + formatearPosicion(a));
         }
         if (a instanceof AccionReporte) {
-            return new DefaultMutableTreeNode("REPORTE: " + ((AccionReporte) a).getMensaje() + formatearPosicion(a));
+            return new DefaultMutableTreeNode("Acción REPORTE | mensaje: " + ((AccionReporte) a).getMensaje() + formatearPosicion(a));
         }
         if (a instanceof AccionActivar) {
-            return new DefaultMutableTreeNode("ACTIVAR: " + ((AccionActivar) a).getNombre() + formatearPosicion(a));
+            return new DefaultMutableTreeNode("Acción ACTIVAR | objetivo: " + ((AccionActivar) a).getNombre() + formatearPosicion(a));
         }
         if (a instanceof AccionDesactivar) {
-            return new DefaultMutableTreeNode("DESACTIVAR: " + ((AccionDesactivar) a).getNombre() + formatearPosicion(a));
+            return new DefaultMutableTreeNode("Acción DESACTIVAR | objetivo: " + ((AccionDesactivar) a).getNombre() + formatearPosicion(a));
         }
         if (a instanceof AccionIncidente) {
-            return new DefaultMutableTreeNode("INCIDENTE: " + ((AccionIncidente) a).getNombre() + formatearPosicion(a));
+            return new DefaultMutableTreeNode("Acción INCIDENTE | componente: " + ((AccionIncidente) a).getNombre() + formatearPosicion(a));
         }
         if (a instanceof AccionAsignacion) {
             AccionAsignacion aa = (AccionAsignacion) a;
-            DefaultMutableTreeNode node = new DefaultMutableTreeNode("Asignación: " + aa.getNombre() + formatearPosicion(a));
+            DefaultMutableTreeNode node = new DefaultMutableTreeNode("Acción Asignación | destino: " + aa.getNombre() + formatearPosicion(a));
             node.add(construirExpresion(aa.getExpresion()));
             return node;
         }

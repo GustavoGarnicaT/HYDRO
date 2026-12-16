@@ -1,7 +1,7 @@
 # Pruebas funcionales — HYDRO IDE final
 
 ## Preparaci?n
-- Proyecto: `C:\Users\garni\OneDrive\Documentos\Proy_HYDRO\AnalizadorLexico_HYDRO_FINAL`
+- Proyecto: raíz del repositorio `AnalizadorLexico_HYDRO_FINAL`.
 - Clase principal: `codigo.ide.VentanaPrincipalHydro`
 - Compilación: `javac`/NetBeans Clean and Build.
 
