@@ -445,8 +445,8 @@ public class VentanaPrincipalHydro extends JFrame {
         panelTokens = new JPanel(tarjetasTokens);
         panelTokens.setBackground(BG_PANEL);
 
-        modeloTokens = crearModeloNoEditable(new Object[]{"N.º", "Token", "Patrón léxico", "Ejemplo de lexema", "Acción léxica"});
-        tablaTokens = crearTabla(modeloTokens, new int[]{55, 170, 260, 170, 420}, 0);
+        modeloTokens = crearModeloNoEditable(new Object[]{"Prioridad", "Token", "Patrón léxico", "Ejemplo de lexema", "Acción léxica"});
+        tablaTokens = crearTabla(modeloTokens, new int[]{70, 170, 260, 170, 400}, 0);
 
         JLabel nota = new JLabel("Catálogo estático de Tokens.java (48 constantes). Espacios en blanco [ \\t\\r\\n]+ se ignoran; EOF marca fin de entrada (no son constantes de Tokens.java).");
         nota.setForeground(FG_SECOND);
@@ -879,7 +879,7 @@ public class VentanaPrincipalHydro extends JFrame {
         }
         for (CatalogoTokensHydro.Entrada e : entradas) {
             modeloTokens.addRow(new Object[]{
-                e.getNumero(),
+                e.getPrioridad(),
                 textoSeguro(e.getToken()),
                 textoSeguro(e.getPatron()),
                 textoSeguro(e.getEjemplo()),
