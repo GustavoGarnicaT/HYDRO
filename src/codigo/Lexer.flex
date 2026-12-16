@@ -106,7 +106,17 @@ ESPACIO=[ \t\r\n]+
 "NO" { return token(OP_LOGICO_NO); }
 
 // Identificadores
-{LETRA}({LETRA}|{DIGITO})* { return token(ID); }
+//{LETRA}({LETRA}|{DIGITO})* { return token(ID); }
+
+// Identificadores
+{LETRA}({LETRA}|{DIGITO})* {
+    String reservadaCercana = DetectorReservadaMalEscrita.sugerir(yytext());
+    if (reservadaCercana != null) {
+        return error("ERR_LEX_09",
+            "Palabra reservada mal escrita: \"" + yytext() + "\". ¿Quiso decir \"" + reservadaCercana + "\"?");
+    }
+    return token(ID);
+}
 
 "!=" { return token(OP_DIFERENTE); }
 "==" { return token(OP_IGUAL); }

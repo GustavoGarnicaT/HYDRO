@@ -527,6 +527,60 @@ public class ControladorCompiladorHydro {
         return new MensajeDiagnostico(tipo, textoSeguro(e.getCodigo()), e.getLinea(), e.getColumna(),
                 textoSeguro(e.getMensaje()), lexema);
     }
+    
+    public static String descripcionAccionLexica(Tokens token) {
+    switch (token) {
+        case KW_HYDRO: return "Reservada HYDRO";
+        case KW_ZONA: return "Reservada ZONA";
+        case KW_TUBERIA: return "Reservada TUBERIA";
+        case KW_NODO: return "Reservada NODO";
+        case KW_SENSOR: return "Reservada SENSOR";
+        case KW_VALVULA: return "Reservada VALVULA";
+        case KW_COMPUERTA: return "Reservada COMPUERTA";
+        case KW_REGLA: return "Reservada REGLA";
+        case KW_CUANDO: return "Reservada CUANDO";
+        case KW_ENTONCES: return "Reservada ENTONCES";
+        case KW_ALERTA: return "Reservada ALERTA";
+        case KW_INCIDENTE: return "Reservada INCIDENTE";
+        case KW_ACTIVAR: return "Reservada ACTIVAR";
+        case KW_DESACTIVAR: return "Reservada DESACTIVAR";
+        case KW_REPORTE: return "Reservada REPORTE";
+        case KW_FIN: return "Reservada FIN";
+        case TIPO_PRESION: return "Tipo de sensor PRESION";
+        case TIPO_CAUDAL: return "Tipo de sensor CAUDAL";
+        case TIPO_TURBIDEZ: return "Tipo de sensor TURBIDEZ";
+        case TIPO_GAS: return "Tipo de sensor GAS";
+        case TIPO_ACUSTICO: return "Tipo de sensor ACUSTICO";
+        case TIPO_PIEZOELECTRICO: return "Tipo de sensor PIEZOELECTRICO";
+        case OP_LOGICO_Y: return "Operador lógico Y";
+        case OP_LOGICO_O: return "Operador lógico O";
+        case OP_LOGICO_NO: return "Operador lógico NO";
+        case ID: return "Identificador";
+        case NUM_ENTERO: return "Número entero";
+        case NUM_REAL: return "Número real";
+        case CADENA: return "Cadena";
+        case OP_ASIGNACION: return "Operador asignación";
+        case OP_MAYOR: return "Operador mayor";
+        case OP_MENOR: return "Operador menor";
+        case OP_MAYOR_IGUAL: return "Operador mayor o igual";
+        case OP_MENOR_IGUAL: return "Operador menor o igual";
+        case OP_IGUAL: return "Operador igual";
+        case OP_DIFERENTE: return "Operador diferente";
+        case OP_SUMA: return "Operador suma";
+        case OP_RESTA: return "Operador resta";
+        case OP_MULTIPLICACION: return "Operador multiplicación";
+        case OP_DIVISION: return "Operador división";
+        case DEL_LLAVE_ABRE: return "Llave de apertura";
+        case DEL_LLAVE_CIERRA: return "Llave de cierre";
+        case DEL_PARENTESIS_ABRE: return "Paréntesis de apertura";
+        case DEL_PARENTESIS_CIERRA: return "Paréntesis de cierre";
+        case DEL_PUNTO_COMA: return "Punto y coma";
+        case DEL_DOS_PUNTOS: return "Dos puntos";
+        case DEL_COMA: return "Coma";
+        case ERROR: return "Error léxico";
+        default: return token.name();
+    }
+}
 
     /**
      * Devuelve una descripción legible para cada categoría léxica.
@@ -534,6 +588,8 @@ public class ControladorCompiladorHydro {
      * muestra el nombre real de la categoría definida en {@link Tokens}.
      */
     private static String formatearToken(Tokens token, String lexema) {
+        String descripcion = descripcionAccionLexica(token);
+        /*
         String descripcion;
         switch (token) {
             case KW_HYDRO:
@@ -684,6 +740,7 @@ public class ControladorCompiladorHydro {
                 descripcion = token.name();
                 break;
         }
+        */
         return String.format("  <%-28s %s%n", descripcion, lexema);
     }
 

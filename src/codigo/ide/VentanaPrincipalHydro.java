@@ -444,9 +444,12 @@ public class VentanaPrincipalHydro extends JFrame {
         panelTokens = new JPanel(tarjetasTokens);
         panelTokens.setBackground(BG_PANEL);
 
-        modeloTokens = crearModeloNoEditable(new Object[]{"N.º", "Lexema", "Tipo de token", "Línea", "Columna"});
-        tablaTokens = crearTabla(modeloTokens, new int[]{55, 240, 210, 70, 80}, 0, 3, 4);
+        //modeloTokens = crearModeloNoEditable(new Object[]{"N.º", "Lexema", "Tipo de token", "Línea", "Columna"});
+        //tablaTokens = crearTabla(modeloTokens, new int[]{55, 240, 210, 70, 80}, 0, 3, 4);
 
+        modeloTokens = crearModeloNoEditable(new Object[]{"N.º", "Lexema", "Tipo de token", "Acción léxica", "Línea", "Columna"});
+        tablaTokens = crearTabla(modeloTokens, new int[]{55, 200, 170, 220, 70, 70}, 0, 4, 5);
+        
         etiquetaTokensVacia = crearEtiquetaVacia("Sin tokens: ejecute Compilar para analizar el código.");
         panelTokens.add(envolverConDesplazamiento(tablaTokens), "tabla");
         panelTokens.add(crearPanelVacio(etiquetaTokensVacia), "vacio");
@@ -863,9 +866,11 @@ public class VentanaPrincipalHydro extends JFrame {
                 numero++,
                 textoSeguro(token.getLexema()),
                 textoSeguro(token.getTipo()),
+                textoSeguro(ControladorCompiladorHydro.descripcionAccionLexica(token.getToken())),
                 token.getLinea() + 1,
                 token.getColumna() + 1
             });
+            
         }
         mostrarTokens();
     }
