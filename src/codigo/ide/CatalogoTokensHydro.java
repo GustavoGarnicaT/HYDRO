@@ -6,8 +6,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Cat?logo est?tico de todos los tokens declarados en {@link Tokens}.
- * La informaci?n de patr?n y acci?n se basa en las especificaciones l?xicas
+ * Catálogo estático de todos los tokens declarados en {@link Tokens}.
+ * La información de patrón y acción se basa en las especificaciones léxicas
  * reales de Lexer.flex / LexerCup.flex (sin inventar reglas).
  */
 public final class CatalogoTokensHydro {
@@ -54,7 +54,7 @@ public final class CatalogoTokensHydro {
         l.add(new Entrada(1, "KW_HYDRO", "\"HYDRO\"", "HYDRO", "Reconoce palabra reservada HYDRO y devuelve KW_HYDRO."));
         l.add(new Entrada(1, "KW_FIN", "\"FIN\"", "FIN", "Reconoce palabra reservada FIN y devuelve KW_FIN."));
 
-        // Prioridad 2 - Declaraci?n de elementos
+        // Prioridad 2 - Declaración de elementos
         l.add(new Entrada(2, "KW_ZONA", "\"ZONA\"", "ZONA", "Reconoce palabra reservada ZONA y devuelve KW_ZONA."));
         l.add(new Entrada(2, "KW_TUBERIA", "\"TUBERIA\"", "TUBERIA", "Reconoce palabra reservada TUBERIA y devuelve KW_TUBERIA."));
         l.add(new Entrada(2, "KW_NODO", "\"NODO\"", "NODO", "Reconoce palabra reservada NODO y devuelve KW_NODO."));
@@ -86,37 +86,37 @@ public final class CatalogoTokensHydro {
         l.add(new Entrada(6, "ID", "{LETRA}({LETRA}|{DIGITO})*  (LETRA=[a-zA-Z_], DIGITO=[0-9])", "sensor_presion", "Si coincide con palabra reservada cercana (distancia 1, A-Z), reporta ERR_LEX_09; si no, devuelve ID."));
 
         // Prioridad 7 - Literales
-        l.add(new Entrada(7, "NUM_ENTERO", "{DIGITOS}  (DIGITOS=[0-9]+)", "30", "Reconoce n├║mero entero y devuelve NUM_ENTERO."));
-        l.add(new Entrada(7, "NUM_REAL", "{DIGITOS}\\.{DIGITOS}", "3.14", "Reconoce n├║mero real con parte entera y decimal y devuelve NUM_REAL."));
-        l.add(new Entrada(7, "CADENA", "\\\"[^\\\"\\r\\n]*\\\"", "\"POSIBLE_FUGA\"", "Reconoce cadena entre comillas dobles (sin salto de l├¡nea) y devuelve CADENA."));
+        l.add(new Entrada(7, "NUM_ENTERO", "{DIGITOS}  (DIGITOS=[0-9]+)", "30", "Reconoce número entero y devuelve NUM_ENTERO."));
+        l.add(new Entrada(7, "NUM_REAL", "{DIGITOS}\\.{DIGITOS}", "3.14", "Reconoce número real con parte entera y decimal y devuelve NUM_REAL."));
+        l.add(new Entrada(7, "CADENA", "\\\"[^\\\"\\r\\n]*\\\"", "\"POSIBLE_FUGA\"", "Reconoce cadena entre comillas dobles (sin salto de línea) y devuelve CADENA."));
 
         // Prioridad 8 - Operadores
         l.add(new Entrada(8, "OP_SUMA", "\"+\"", "+", "Reconoce operador suma y devuelve OP_SUMA."));
         l.add(new Entrada(8, "OP_RESTA", "\"-\"", "-", "Reconoce operador resta y devuelve OP_RESTA."));
-        l.add(new Entrada(8, "OP_MULTIPLICACION", "\"*\"", "*", "Reconoce operador multiplicaci├│n y devuelve OP_MULTIPLICACION."));
-        l.add(new Entrada(8, "OP_DIVISION", "\"/\"", "/", "Reconoce operador divisi├│n y devuelve OP_DIVISION."));
-        l.add(new Entrada(8, "OP_ASIGNACION", "\"=\"", "=", "Reconoce operador de asignaci├│n y devuelve OP_ASIGNACION."));
+        l.add(new Entrada(8, "OP_MULTIPLICACION", "\"*\"", "*", "Reconoce operador multiplicación y devuelve OP_MULTIPLICACION."));
+        l.add(new Entrada(8, "OP_DIVISION", "\"/\"", "/", "Reconoce operador división y devuelve OP_DIVISION."));
+        l.add(new Entrada(8, "OP_ASIGNACION", "\"=\"", "=", "Reconoce operador de asignación y devuelve OP_ASIGNACION."));
         l.add(new Entrada(8, "OP_MAYOR", "\">\"", ">", "Reconoce operador mayor que y devuelve OP_MAYOR."));
         l.add(new Entrada(8, "OP_MENOR", "\"<\"", "<", "Reconoce operador menor que y devuelve OP_MENOR."));
         l.add(new Entrada(8, "OP_MAYOR_IGUAL", "\">=\"", ">=", "Reconoce operador mayor o igual y devuelve OP_MAYOR_IGUAL."));
         l.add(new Entrada(8, "OP_MENOR_IGUAL", "\"<=\"", "<=", "Reconoce operador menor o igual y devuelve OP_MENOR_IGUAL."));
         l.add(new Entrada(8, "OP_IGUAL", "\"==\"", "==", "Reconoce operador de igualdad y devuelve OP_IGUAL."));
         l.add(new Entrada(8, "OP_DIFERENTE", "\"!=\"", "!=", "Reconoce operador diferente y devuelve OP_DIFERENTE."));
-        l.add(new Entrada(8, "OP_LOGICO_Y", "\"Y\"", "Y", "Reconoce operador l├│gico Y y devuelve OP_LOGICO_Y."));
-        l.add(new Entrada(8, "OP_LOGICO_O", "\"O\"", "O", "Reconoce operador l├│gico O y devuelve OP_LOGICO_O."));
-        l.add(new Entrada(8, "OP_LOGICO_NO", "\"NO\"", "NO", "Reconoce operador l├│gico NO y devuelve OP_LOGICO_NO."));
+        l.add(new Entrada(8, "OP_LOGICO_Y", "\"Y\"", "Y", "Reconoce operador lógico Y y devuelve OP_LOGICO_Y."));
+        l.add(new Entrada(8, "OP_LOGICO_O", "\"O\"", "O", "Reconoce operador lógico O y devuelve OP_LOGICO_O."));
+        l.add(new Entrada(8, "OP_LOGICO_NO", "\"NO\"", "NO", "Reconoce operador lógico NO y devuelve OP_LOGICO_NO."));
 
         // Prioridad 9 - Delimitadores
         l.add(new Entrada(9, "DEL_LLAVE_ABRE", "\"{\"", "{", "Reconoce llave de apertura y devuelve DEL_LLAVE_ABRE."));
         l.add(new Entrada(9, "DEL_LLAVE_CIERRA", "\"}\"", "}", "Reconoce llave de cierre y devuelve DEL_LLAVE_CIERRA."));
-        l.add(new Entrada(9, "DEL_PARENTESIS_ABRE", "\"(\"", "(", "Reconoce par├®ntesis de apertura y devuelve DEL_PARENTESIS_ABRE."));
-        l.add(new Entrada(9, "DEL_PARENTESIS_CIERRA", "\")\"", ")", "Reconoce par├®ntesis de cierre y devuelve DEL_PARENTESIS_CIERRA."));
+        l.add(new Entrada(9, "DEL_PARENTESIS_ABRE", "\"(\"", "(", "Reconoce paréntesis de apertura y devuelve DEL_PARENTESIS_ABRE."));
+        l.add(new Entrada(9, "DEL_PARENTESIS_CIERRA", "\")\"", ")", "Reconoce paréntesis de cierre y devuelve DEL_PARENTESIS_CIERRA."));
         l.add(new Entrada(9, "DEL_PUNTO_COMA", "\";\"", ";", "Reconoce punto y coma y devuelve DEL_PUNTO_COMA."));
         l.add(new Entrada(9, "DEL_DOS_PUNTOS", "\":\"", ":", "Reconoce dos puntos y devuelve DEL_DOS_PUNTOS."));
         l.add(new Entrada(9, "DEL_COMA", "\",\"", ",", "Reconoce coma y devuelve DEL_COMA."));
 
-        // Prioridad 10 - Error l?xico
-        l.add(new Entrada(10, "ERROR", "Patrones de error l├®xico (p. ej. . , cadena sin cerrar, s├¡mbolo no reconocido)", "@", "Registra error l├®xico (ERR_LEX_01..ERR_LEX_09 seg├║n regla) y devuelve ERROR; el token inv├ílido no se agrega como token v├ílido."));
+        // Prioridad 10 - Error léxico
+        l.add(new Entrada(10, "ERROR", "Patrones de error léxico (p. ej. . , cadena sin cerrar, símbolo no reconocido)", "@", "Registra error léxico (ERR_LEX_01..ERR_LEX_09 según regla) y devuelve ERROR; el token inválido no se agrega como token válido."));
 
         return Collections.unmodifiableList(l);
     }

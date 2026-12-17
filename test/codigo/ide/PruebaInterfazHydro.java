@@ -40,7 +40,6 @@ public class PruebaInterfazHydro {
     private static Field campoUltimoAst;
     private static Field campoTablaTokens;
     private static Field campoTablaSimbolos;
-    private static Field campoEtiquetaTokensVacia;
     private static Field campoEtiquetaSimbolosVacia;
 
     public static void main(String[] args) {
@@ -77,34 +76,27 @@ public class PruebaInterfazHydro {
         comprobar("UI", ventana.isDisplayable(), "la ventana principal debe ser displayable");
         comprobar("UI", ventana.isVisible(), "la ventana principal debe estar visible");
         comprobarPestanasYTablas();
-        comprobar("UI-VACIO", etiquetaVaciaVisible(campoEtiquetaTokensVacia),
-                "la tabla de tokens debe iniciar en su estado vacío");
-        comprobar("UI-VACIO", "Sin tokens: ejecute Compilar para analizar el código."
-                        .equals(textoEtiqueta(campoEtiquetaTokensVacia)),
-                "el estado vacío de tokens debe explicar cómo iniciar el análisis");
+        comprobarCatalogoTokens();
+        comprobar("UI-CATALOGO", tablaVisible(campoTablaTokens),
+                "el catálogo estático debe mostrarse al iniciar");
         comprobar("UI-VACIO", etiquetaVaciaVisible(campoEtiquetaSimbolosVacia),
-                "la tabla de símbolos debe iniciar en su estado vacío");
-        comprobar("UI-VACIO", "Sin símbolos: no hay un AST válido."
+                "la tabla de lexemas debe iniciar en su estado vacío");
+        comprobar("UI-VACIO", "Sin lexemas: ejecute Compilar para analizar el código."
                         .equals(textoEtiqueta(campoEtiquetaSimbolosVacia)),
-                "el estado vacío de símbolos debe explicar que falta un AST válido");
+                "el estado vacío de lexemas debe explicar cómo iniciar el análisis");
 
         // Test A en la interfaz real
         ejecutar("HYDRO {\n    FIN;\n}\n");
         comprobar("UI-A", filas(campoModeloErrores) == 0, "A no debe mostrar errores");
-        comprobar("UI-A", filas(campoModeloTokens) == 5, "A debe mostrar 5 tokens");
-        comprobar("UI-A", filas(campoModeloSimbolos) == 0, "A no debe mostrar símbolos");
+        comprobar("UI-A", filas(campoModeloTokens) == 48, "A debe conservar las 48 entradas del catálogo");
+        comprobar("UI-A", filas(campoModeloSimbolos) == 5, "A debe mostrar los 5 lexemas reconocidos");
         comprobar("UI-A", ultimoAst() != null, "A debe generar AST");
         comprobar("UI-A", tablaVisible(campoTablaTokens),
-                "A debe mostrar la tabla de tokens en lugar del estado vacío");
-        comprobar("UI-A", etiquetaVaciaVisible(campoEtiquetaSimbolosVacia),
-                "A debe mostrar el estado vacío de símbolos");
-        comprobar("UI-A", textoEtiqueta(campoEtiquetaSimbolosVacia).contains("no contiene declaraciones"),
-                "A debe informar que el programa no contiene declaraciones");
-        comprobar("UI-A", "1".equals(valor(campoModeloTokens, 0, 0).toString()), "la numeración debe iniciar en 1");
-        comprobar("UI-A", "HYDRO".equals(valor(campoModeloTokens, 0, 1)), "el primer lexema debe ser HYDRO");
-        comprobar("UI-A", "KW_HYDRO".equals(valor(campoModeloTokens, 0, 2)), "el tipo real debe ser KW_HYDRO");
-        comprobar("UI-A", "1".equals(valor(campoModeloTokens, 0, 3).toString()), "la línea debe mostrarse en base 1");
-        comprobar("UI-A", "1".equals(valor(campoModeloTokens, 0, 4).toString()), "la columna debe mostrarse en base 1");
+                "A debe conservar visible el catálogo estático");
+        comprobar("UI-A", tablaVisible(campoTablaSimbolos),
+                "A debe mostrar la tabla de lexemas en lugar del estado vacío");
+        comprobarLexemaFuente("UI-A", "HYDRO", 0, "KW_HYDRO", "Palabra reservada", 1, 1);
+        comprobarLexemaFuente("UI-A", "}", 0, "DEL_LLAVE_CIERRA", "Delimitador", 3, 1);
 
         // Test B en la interfaz real
         ejecutar("HYDRO { @ FIN; }\n");
@@ -112,13 +104,12 @@ public class PruebaInterfazHydro {
         comprobar("UI-B", "Léxico".equals(valor(campoModeloErrores, 0, 0)), "B debe clasificarse como Léxico");
         comprobar("UI-B", "ERR_LEX_01".equals(valor(campoModeloErrores, 0, 1)), "B debe mostrar ERR_LEX_01");
         comprobar("UI-B", "@".equals(valor(campoModeloErrores, 0, 5)), "B debe conservar el lexema '@'");
-        comprobar("UI-B", filas(campoModeloTokens) == 5, "B debe conservar los tokens válidos");
-        comprobar("UI-B", filas(campoModeloSimbolos) == 0, "B no debe mostrar símbolos");
+        comprobar("UI-B", filas(campoModeloTokens) == 48, "B debe conservar el catálogo estático");
+        comprobar("UI-B", filas(campoModeloSimbolos) == 5, "B debe conservar los 5 lexemas válidos");
+        comprobar("UI-B", filaLexemaFuente("@", 0) == -1, "B no debe mostrar '@' como lexema válido");
         comprobar("UI-B", ultimoAst() == null, "B no debe dejar un AST válido");
-        comprobar("UI-B", etiquetaVaciaVisible(campoEtiquetaSimbolosVacia),
-                "B debe mostrar el estado vacío de símbolos");
-        comprobar("UI-B", textoEtiqueta(campoEtiquetaSimbolosVacia).contains("AST no es válido"),
-                "B debe invalidar símbolos cuando existe un diagnóstico léxico");
+        comprobar("UI-B", tablaVisible(campoTablaSimbolos),
+                "B debe conservar visibles los lexemas válidos pese al diagnóstico léxico");
 
         // Test C en la interfaz real
         ejecutar("HYDRO { FIN }\n");
@@ -126,13 +117,12 @@ public class PruebaInterfazHydro {
         comprobar("UI-C", "Sintáctico".equals(valor(campoModeloErrores, 0, 0)), "C debe clasificarse como Sintáctico");
         comprobar("UI-C", "SIN_01".equals(valor(campoModeloErrores, 0, 1)), "C debe mostrar SIN_01");
         comprobar("UI-C", "}".equals(valor(campoModeloErrores, 0, 5)), "C debe conservar el lexema '}'");
-        comprobar("UI-C", filas(campoModeloTokens) == 4, "C debe mostrar 4 tokens léxicos válidos");
-        comprobar("UI-C", filas(campoModeloSimbolos) == 0, "C no debe mostrar símbolos");
+        comprobar("UI-C", filas(campoModeloTokens) == 48, "C debe conservar el catálogo estático");
+        comprobar("UI-C", filas(campoModeloSimbolos) == 4, "C debe mostrar los 4 lexemas válidos");
         comprobar("UI-C", ultimoAst() == null, "C no debe dejar un AST válido");
-        comprobar("UI-C", etiquetaVaciaVisible(campoEtiquetaSimbolosVacia),
-                "C debe mostrar el estado vacío de símbolos");
-        comprobar("UI-C", textoEtiqueta(campoEtiquetaSimbolosVacia).contains("AST no es válido"),
-                "C debe informar que el AST no es válido");
+        comprobar("UI-C", tablaVisible(campoTablaSimbolos),
+                "C debe conservar visibles los lexemas pese al diagnóstico sintáctico");
+        comprobarLexemaFuente("UI-C", "}", 0, "DEL_LLAVE_CIERRA", "Delimitador", 1, 13);
 
         // Test D en la interfaz real
         String declaraciones = "HYDRO {\n"
@@ -147,28 +137,14 @@ public class PruebaInterfazHydro {
                 + "}\n";
         ejecutar(declaraciones);
         comprobar("UI-D", filas(campoModeloErrores) == 0, "D no debe mostrar errores");
-        comprobar("UI-D", filas(campoModeloTokens) > 10, "D debe mostrar todos los tokens");
-        comprobar("UI-D", filas(campoModeloSimbolos) == 7, "D debe mostrar 7 símbolos");
+        comprobar("UI-D", filas(campoModeloTokens) == 48, "D debe conservar las 48 entradas del catálogo");
+        comprobar("UI-D", filas(campoModeloSimbolos) > 10, "D debe mostrar todos los lexemas de fuente");
         comprobar("UI-D", ultimoAst() != null, "D debe generar AST");
-                comprobar("UI-D", "z1".equals(valor(campoModeloSimbolos, 0, 1)), "el primer símbolo debe ser z1");
-        comprobar("UI-D", "ZONA".equals(valor(campoModeloSimbolos, 0, 2)), "z1 debe ser de categoría ZONA");
-        comprobar("UI-D", "".equals(valor(campoModeloSimbolos, 0, 3)), "ZONA no debe tener tipo");
-        comprobar("UI-D", "GLOBAL".equals(valor(campoModeloSimbolos, 0, 4)), "z1 debe estar en el ámbito GLOBAL");
-        comprobar("UI-D", "Válido".equals(valor(campoModeloSimbolos, 0, 5)), "z1 debe mostrarse como símbolo Válido");
-        comprobar("UI-D", "2".equals(valor(campoModeloSimbolos, 0, 6).toString()), "z1 debe estar en la línea 2");
-        comprobar("UI-D", "1".equals(valor(campoModeloSimbolos, 0, 7).toString()), "z1 debe estar en la columna 1");
-        comprobar("UI-D", "s1".equals(valor(campoModeloSimbolos, 3, 1)), "el cuarto símbolo debe ser s1");
-        comprobar("UI-D", "SENSOR".equals(valor(campoModeloSimbolos, 3, 2)), "s1 debe ser de categoría SENSOR");
-        comprobar("UI-D", "PRESION".equals(valor(campoModeloSimbolos, 3, 3)), "s1 debe tener tipo PRESION");
-        comprobar("UI-D", "GLOBAL".equals(valor(campoModeloSimbolos, 3, 4)), "s1 debe estar en el ámbito GLOBAL");
-        comprobar("UI-D", "Válido".equals(valor(campoModeloSimbolos, 3, 5)), "s1 debe mostrarse como símbolo Válido");
-        comprobar("UI-D", "r1".equals(valor(campoModeloSimbolos, 6, 1)), "el séptimo símbolo debe ser r1");
-        comprobar("UI-D", "REGLA".equals(valor(campoModeloSimbolos, 6, 2)), "r1 debe ser de categoría REGLA");
-        comprobar("UI-D", "GLOBAL".equals(valor(campoModeloSimbolos, 6, 4)), "r1 debe estar en el ámbito GLOBAL");
-        comprobar("UI-D", "Válido".equals(valor(campoModeloSimbolos, 6, 5)), "r1 debe mostrarse como símbolo Válido");
+        comprobarLexemaFuente("UI-D", "z1", 0, "ID", "Identificador", 2, 6);
+        comprobarLexemaFuente("UI-D", "s1", 0, "ID", "Identificador", 5, 8);
+        comprobarLexemaFuente("UI-D", "r1", 0, "ID", "Identificador", 8, 7);
 
-        // Test SEM-DUP en la interfaz real: duplicado debe mostrarse como Duplicado
-        // conservando el símbolo original activo.
+        // Test SEM-DUP en la interfaz real: informar el duplicado y conservar ambos lexemas.
         String duplicado = "HYDRO {\n"
                 + "ZONA z1;\n"
                 + "ZONA z1;\n"
@@ -178,59 +154,51 @@ public class PruebaInterfazHydro {
         comprobar("UI-SEM-DUP", filas(campoModeloErrores) == 1, "duplicado debe mostrar un error semántico");
         comprobar("UI-SEM-DUP", textosEquivalentes(String.valueOf(valor(campoModeloErrores, 0, 0)), "Semántico"), "el error de duplicado debe ser Semántico");
         comprobar("UI-SEM-DUP", "SEM_01".equals(valor(campoModeloErrores, 0, 1)), "el error de duplicado debe ser SEM_01");
-        comprobar("UI-SEM-DUP", filas(campoModeloSimbolos) == 2, "la tabla debe mostrar el original y el duplicado");
-        comprobar("UI-SEM-DUP", "z1".equals(valor(campoModeloSimbolos, 0, 1)), "el original debe ser z1");
-        comprobar("UI-SEM-DUP", "GLOBAL".equals(valor(campoModeloSimbolos, 0, 4)), "el original debe estar en ámbito GLOBAL");
-        comprobar("UI-SEM-DUP", "Válido".equals(valor(campoModeloSimbolos, 0, 5)), "el original debe conservar estado Válido");
-        comprobar("UI-SEM-DUP", "2".equals(valor(campoModeloSimbolos, 0, 6).toString()), "el original debe conservar su línea");
-        comprobar("UI-SEM-DUP", "1".equals(valor(campoModeloSimbolos, 0, 7).toString()), "el original debe conservar su columna");
-        comprobar("UI-SEM-DUP", "z1".equals(valor(campoModeloSimbolos, 1, 1)), "el duplicado debe mostrarse como z1");
-        comprobar("UI-SEM-DUP", "GLOBAL".equals(valor(campoModeloSimbolos, 1, 4)), "el duplicado debe mostrarse en ámbito GLOBAL");
-        comprobar("UI-SEM-DUP", "Duplicado".equals(valor(campoModeloSimbolos, 1, 5)), "el duplicado debe mostrarse con estado Duplicado");
-        comprobar("UI-SEM-DUP", "3".equals(valor(campoModeloSimbolos, 1, 6).toString()), "el duplicado debe conservar su línea");
-        comprobar("UI-SEM-DUP", "1".equals(valor(campoModeloSimbolos, 1, 7).toString()), "el duplicado debe conservar su columna");
+        comprobar("UI-SEM-DUP", filas(campoModeloSimbolos) == 11,
+                "la tabla debe conservar el flujo léxico completo con el duplicado");
+        comprobarLexemaFuente("UI-SEM-DUP", "z1", 0, "ID", "Identificador", 2, 6);
+        comprobarLexemaFuente("UI-SEM-DUP", "z1", 1, "ID", "Identificador", 3, 6);
 
         // Cambio de código: los resultados anteriores deben limpiarse sin recompilar.
         setTexto("HYDRO {\nZONA z2;\nFIN;\n}\n");
-        comprobar("UI-CAMBIO", filas(campoModeloTokens) == 0, "al editar debe limpiarse la tabla de tokens");
-        comprobar("UI-CAMBIO", filas(campoModeloSimbolos) == 0, "al editar debe limpiarse la tabla de símbolos");
+        comprobar("UI-CAMBIO", filas(campoModeloTokens) == 48, "al editar debe conservarse el catálogo");
+        comprobar("UI-CAMBIO", filas(campoModeloSimbolos) == 0, "al editar debe limpiarse la tabla de lexemas");
         comprobar("UI-CAMBIO", filas(campoModeloErrores) == 0, "al editar debe limpiarse la tabla de errores");
         comprobar("UI-CAMBIO", ultimoAst() == null, "al editar debe invalidarse el AST");
-        comprobar("UI-CAMBIO", etiquetaVaciaVisible(campoEtiquetaTokensVacia),
-                "al editar debe volver el estado vacío de tokens");
-        comprobar("UI-CAMBIO", "Sin tokens: ejecute Compilar para analizar el código."
-                        .equals(textoEtiqueta(campoEtiquetaTokensVacia)),
-                "el estado vacío de tokens debe conservar su texto informativo");
+        comprobar("UI-CAMBIO", tablaVisible(campoTablaTokens),
+                "al editar debe seguir visible el catálogo estático");
         comprobar("UI-CAMBIO", etiquetaVaciaVisible(campoEtiquetaSimbolosVacia),
-                "al editar debe volver el estado vacío de símbolos");
-        comprobar("UI-CAMBIO", "Sin símbolos: no hay un AST válido."
+                "al editar debe volver el estado vacío de lexemas");
+        comprobar("UI-CAMBIO", "Sin lexemas: ejecute Compilar para analizar el código."
                         .equals(textoEtiqueta(campoEtiquetaSimbolosVacia)),
-                "el estado vacío de símbolos debe conservar su texto informativo");
+                "el estado vacío de lexemas debe conservar su texto informativo");
 
         // Test E en la interfaz real: válido -> inválido -> válido.
         ejecutar(declaraciones);
-        comprobar("UI-E", filas(campoModeloSimbolos) == 7, "E1 debe mostrar 7 símbolos");
+        comprobar("UI-E", filas(campoModeloSimbolos) > 10, "E1 debe mostrar todos los lexemas de fuente");
         comprobar("UI-E", filas(campoModeloErrores) == 0, "E1 no debe mostrar errores");
-        int tokensValidos = filas(campoModeloTokens);
+        int tokensValidos = filas(campoModeloSimbolos);
 
         ejecutar("HYDRO { FIN }\n");
-        comprobar("UI-E", filas(campoModeloSimbolos) == 0, "E2 debe limpiar los símbolos");
+        comprobar("UI-E", filas(campoModeloSimbolos) == 4, "E2 debe conservar los lexemas pese al error sintáctico");
         comprobar("UI-E", filas(campoModeloErrores) == 1, "E2 debe mostrar un error");
         comprobar("UI-E", ultimoAst() == null, "E2 debe invalidar el AST");
 
         ejecutar(declaraciones);
-        comprobar("UI-E", filas(campoModeloSimbolos) == 7, "E3 debe volver a mostrar 7 símbolos");
+        comprobar("UI-E", filas(campoModeloSimbolos) == tokensValidos, "E3 debe volver a mostrar todos los lexemas");
         comprobar("UI-E", filas(campoModeloErrores) == 0, "E3 no debe conservar el error anterior");
-        comprobar("UI-E", filas(campoModeloTokens) == tokensValidos, "E3 debe refrescar los tokens sin duplicados");
+        comprobar("UI-E", filas(campoModeloTokens) == 48, "E3 no debe duplicar ni alterar el catálogo");
         comprobar("UI-E", ultimoAst() != null, "E3 debe generar de nuevo el AST");
 
         // P5: limpiar salidas no debe borrar el código del editor.
         String textoAntesDeLimpiar = textoEditor();
         limpiarSalidas();
-        comprobar("UI-LIMPIAR", filas(campoModeloTokens) == 0, "limpiar debe vaciar la tabla de tokens");
-        comprobar("UI-LIMPIAR", filas(campoModeloSimbolos) == 0, "limpiar debe vaciar la tabla de símbolos");
+        comprobar("UI-LIMPIAR", filas(campoModeloTokens) == 48, "limpiar debe conservar el catálogo estático");
+        comprobar("UI-LIMPIAR", filas(campoModeloSimbolos) == 0, "limpiar debe vaciar la tabla de lexemas");
         comprobar("UI-LIMPIAR", filas(campoModeloErrores) == 0, "limpiar debe vaciar la tabla de errores");
         comprobar("UI-LIMPIAR", ultimoAst() == null, "limpiar debe invalidar el AST");
+        comprobar("UI-LIMPIAR", tablaVisible(campoTablaTokens),
+                "limpiar debe dejar visible el catálogo estático");
         comprobar("UI-LIMPIAR", textoAntesDeLimpiar.equals(textoEditor()),
                 "limpiar no debe modificar el código del editor");
 
@@ -252,13 +220,12 @@ public class PruebaInterfazHydro {
         campoUltimoAst = VentanaPrincipalHydro.class.getDeclaredField("ultimoAst");
         campoTablaTokens = VentanaPrincipalHydro.class.getDeclaredField("tablaTokens");
         campoTablaSimbolos = VentanaPrincipalHydro.class.getDeclaredField("tablaSimbolos");
-        campoEtiquetaTokensVacia = VentanaPrincipalHydro.class.getDeclaredField("etiquetaTokensVacia");
         campoEtiquetaSimbolosVacia = VentanaPrincipalHydro.class.getDeclaredField("etiquetaSimbolosVacia");
         metodoCompilar = VentanaPrincipalHydro.class.getDeclaredMethod("ejecutarCompilacion");
         metodoLimpiarSalidas = VentanaPrincipalHydro.class.getDeclaredMethod("limpiarSalidas", boolean.class);
         for (Field campo : new Field[]{campoEditor, campoPestanas, campoModeloTokens, campoModeloSimbolos,
                 campoModeloErrores, campoUltimoAst, campoTablaTokens, campoTablaSimbolos,
-                campoEtiquetaTokensVacia, campoEtiquetaSimbolosVacia}) {
+                campoEtiquetaSimbolosVacia}) {
             campo.setAccessible(true);
         }
         metodoCompilar.setAccessible(true);
@@ -268,9 +235,9 @@ public class PruebaInterfazHydro {
     private static void comprobarPestanasYTablas() {
         try {
             JTabbedPane pestanas = (JTabbedPane) campoPestanas.get(ventana);
-            String[] titulos = {"Tokens", "Símbolos", "Errores", "AST", "Análisis Sintáctico"};
+            String[] titulos = {"Tokens", "Símbolos", "Errores", "AST", "Derivación", "Análisis Sintáctico"};
             comprobar("UI", pestanas.getTabCount() == titulos.length,
-                    "deben existir 5 pestañas integradas en la ventana");
+                    "deben existir 6 pestañas integradas en la ventana");
             for (int i = 0; i < titulos.length && i < pestanas.getTabCount(); i++) {
                 comprobar("UI", titulos[i].equals(pestanas.getTitleAt(i)),
                         "la pestaña " + i + " debe titularse " + titulos[i]);
@@ -284,13 +251,40 @@ public class PruebaInterfazHydro {
             comprobar("UI", contieneComponente(pestanas, (Component) tablaSimbolos),
                     "la tabla de símbolos debe estar dentro de las pestañas de la ventana");
             comprobarColumnas(campoModeloTokens,
-                    new String[]{"N.º", "Lexema", "Tipo de token", "Línea", "Columna"});
+                    new String[]{"Prioridad", "Token", "Patrón léxico", "Ejemplo de lexema", "Acción léxica"});
             comprobarColumnas(campoModeloSimbolos,
-                    new String[]{"N.\u00BA", "Identificador", "Categoría", "Tipo", "Ámbito", "Estado", "Línea", "Columna"});
+                    new String[]{"N.º", "Lexema", "Token", "Categoría", "Línea", "Columna"});
             comprobarColumnas(campoModeloErrores,
                     new String[]{"Tipo", "Código", "Línea", "Columna", "Mensaje", "Lexema"});
         } catch (Exception ex) {
             fallos.add("No se pudieron verificar las pestañas/tablas: " + ex);
+        }
+    }
+
+    private static void comprobarCatalogoTokens() {
+        comprobar("UI-CATALOGO", CatalogoTokensHydro.totalDeclarados() == 48,
+                "Tokens.java debe declarar 48 constantes");
+        comprobar("UI-CATALOGO", filas(campoModeloTokens) == 48,
+                "el catálogo debe mostrar las 48 entradas");
+        boolean[] prioridades = new boolean[11];
+        boolean prioridadesValidas = true;
+        for (int fila = 0; fila < filas(campoModeloTokens); fila++) {
+            Object valorPrioridad = valor(campoModeloTokens, fila, 0);
+            if (!(valorPrioridad instanceof Number)) {
+                prioridadesValidas = false;
+                continue;
+            }
+            int prioridad = ((Number) valorPrioridad).intValue();
+            if (prioridad < 1 || prioridad > 10) {
+                prioridadesValidas = false;
+            } else {
+                prioridades[prioridad] = true;
+            }
+        }
+        comprobar("UI-CATALOGO", prioridadesValidas, "cada entrada debe pertenecer a una prioridad entre 1 y 10");
+        for (int prioridad = 1; prioridad <= 10; prioridad++) {
+            comprobar("UI-CATALOGO", prioridades[prioridad],
+                    "debe existir el grupo de prioridad " + prioridad);
         }
     }
 
@@ -471,6 +465,41 @@ public class PruebaInterfazHydro {
             fallos.add("No se pudo leer la tabla " + campo.getName() + ": " + ex);
             return -1;
         }
+    }
+
+    private static int filaLexemaFuente(String lexema, int ocurrencia) {
+        try {
+            DefaultTableModel modelo = (DefaultTableModel) campoModeloSimbolos.get(ventana);
+            int encontradas = 0;
+            for (int fila = 0; fila < modelo.getRowCount(); fila++) {
+                if (lexema.equals(String.valueOf(modelo.getValueAt(fila, 1)))) {
+                    if (encontradas == ocurrencia) {
+                        return fila;
+                    }
+                    encontradas++;
+                }
+            }
+        } catch (Exception ex) {
+            fallos.add("No se pudo buscar el lexema " + lexema + ": " + ex);
+        }
+        return -1;
+    }
+
+    private static void comprobarLexemaFuente(String prueba, String lexema, int ocurrencia,
+            String tipo, String categoria, int linea, int columna) {
+        int fila = filaLexemaFuente(lexema, ocurrencia);
+        comprobar(prueba, fila >= 0, "debe mostrarse el lexema " + lexema);
+        if (fila < 0) {
+            return;
+        }
+        comprobar(prueba, tipo.equals(valor(campoModeloSimbolos, fila, 2)),
+                lexema + " debe conservar el tipo " + tipo);
+        comprobar(prueba, categoria.equals(valor(campoModeloSimbolos, fila, 3)),
+                lexema + " debe conservar la categoría " + categoria);
+        comprobar(prueba, String.valueOf(linea).equals(String.valueOf(valor(campoModeloSimbolos, fila, 4))),
+                lexema + " debe mostrarse en la línea " + linea);
+        comprobar(prueba, String.valueOf(columna).equals(String.valueOf(valor(campoModeloSimbolos, fila, 5))),
+                lexema + " debe mostrarse en la columna " + columna);
     }
 
     private static Object valor(Field campo, int fila, int columna) {
